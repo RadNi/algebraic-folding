@@ -1,0 +1,955 @@
+\documentclass[10pt,letterpaper]{article}
+% Match the type area and typography of the ProtogaLattice ePrint.
+\usepackage[margin=1in,includefoot,footskip=26pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array,microtype}
+\usepackage[font=small,labelfont=bf,labelsep=period]{caption}
+\usepackage[colorlinks,linkcolor=red,citecolor=red,urlcolor=blue]{hyperref}
+\hypersetup{pdftitle={Accumulating the Quotient Opening in a Lattice Fold}}
+\renewcommand{\figurename}{Fig.}
+\setlength{\parindent}{1.5em}
+\setlength{\emergencystretch}{1em}
+\setlength{\textfloatsep}{15pt plus 2pt minus 3pt}
+\setlength{\intextsep}{13pt plus 2pt minus 3pt}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-18pt plus -4pt minus -3pt}{10pt plus 2pt minus 2pt}{\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-15pt plus -3pt minus -2pt}{7pt plus 2pt minus 2pt}{\normalfont\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}%
+  {-9pt plus -2pt minus -2pt}{-.55em}{\normalfont\normalsize\bfseries}}
+\makeatother
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\renewcommand{\arraystretch}{1.13}
+\newcommand{\eqp}{\operatorname{eq}}
+\newcommand{\cf}{\operatorname{cf}}
+\newcommand{\yy}{\mathbf y}
+\newcommand{\YY}{\mathbf Y}
+\newcommand{\RR}{R_q}
+\newcommand{\EE}{\mathbb E}
+\newcommand{\CC}{\mathcal C}
+\newcommand{\Ah}{\widehat A}
+\newcommand{\mh}{\widehat m}
+\newcommand{\norm}[1]{\lVert #1\rVert_\infty}
+\newcommand{\op}{\mathrm{op}}
+\newcommand{\RP}{\mathrm{RP}}
+
+\title{Accumulating the Quotient Opening in a Lattice Fold}
+\author{}
+\date{}
+\makeatletter
+\renewcommand{\maketitle}{%
+  \thispagestyle{empty}
+  \begingroup\centering{\Large\bfseries\@title\par}%
+    \ifx\@author\@empty\else\vspace{22pt}\@author\par\fi
+  \endgroup\vspace{25pt}}
+\makeatother
+
+\renewenvironment{abstract}
+  {\begin{list}{}{\setlength{\leftmargin}{1cm}\setlength{\rightmargin}{1cm}}%
+   \item\relax\small\textbf{Abstract.}\enspace\ignorespaces}
+  {\end{list}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+In ProtogaLattice the prover sends every coefficient of the folding quotients,
+although the verifier uses just one linear combination of them. We show how to
+check this combination in the range proof that already follows each fold.
+Before the fold challenge the prover commits to the balanced ternary digits
+of the coefficients. After the challenge it sends the claimed combination
+as one ring element. The side
+accumulator carries the opening of this commitment. For a degree-four relation
+and four fresh witnesses, the quotient messages shrink from 150 base-ring
+elements to 59 at key rank 54 and extension degree two, provided the digits fit
+in the existing range-proof domain. We give a public-coin reduction of knowledge
+for one cycle and determine when the change saves communication.
+\end{abstract}
+
+\section{Introduction}
+Consider a ProtogaLattice fold~\cite{pgl} that combines four fresh witnesses
+with an accumulator for a degree-four relation. The verifier needs a
+correction to the accumulated constraint value. With one variable per
+fresh witness, $\YY=(Y_0,Y_1,Y_2,Y_3)$, the quotient polynomials $K_{rs}$ enter the correction as
+\[
+ P_Q(\YY)=\sum_{s=0}^{3}\sum_{r=0}^{s}Y_r(1-Y_s)K_{rs}(\YY).
+\]
+For $s=0,1,2,3$ there are $s+1$ choices of $r$, giving $1+2+3+4=10$ quotients.
+
+Division by the quadratic Gr\"obner basis of
+ProtogaLattice~\cite[Proposition~2]{pgl} gives $\deg K_{rs}\le d-2$
+(Section~\ref{sec:recover-quotients}). Here $d=4$. In terms of the exponent vector
+$\boldsymbol\alpha=(\alpha_0,\ldots,\alpha_3)$ we have
+\[
+ K_{rs}(\YY)=\sum_{|\boldsymbol\alpha|\le 2} A_{r,s,\boldsymbol\alpha}
+ \prod_{i=0}^{3}Y_i^{\alpha_i},
+ \qquad |\boldsymbol\alpha|=\alpha_0+\alpha_1+\alpha_2+\alpha_3.
+\]
+For $K_{rs}\ne0$, its total degree is the largest $|\boldsymbol\alpha|$
+with $A_{r,s,\boldsymbol\alpha}\ne0$. Since $|\boldsymbol\alpha|\le 4-2=2$,
+we count only constants, linear terms, squares and mixed products,
+\[
+ \underbrace{1}_{\text{constant}}+\underbrace{4}_{Y_i}
+ +\underbrace{4}_{Y_i^2}+\underbrace{\binom{4}{2}}_{Y_iY_j,\ i<j}
+ =15 \quad\text{coefficients per quotient}.
+\]
+The prover thus sends $10\cdot15=150$ ring elements. The verifier then
+samples a point $\yy$ and uses just one ring element, $t_Q=P_Q(\yy)$,
+to update the accumulator.
+
+Why send the coefficients at all? If the prover could wait for $\yy$
+and choose $t_Q$ freely, it could correct the accumulated value even for
+invalid inputs. Sending the coefficients first fixes $P_Q$ before the
+verifier chooses where to test it.
+
+We replace the coefficient list with a single commitment to the table
+$\mathbf A$ of all 150 coefficients. Since the entries need not be short,
+we write $A_i=\sum_j 3^j Q_{i,j}$ in balanced ternary for each index
+$i=(r,s,\boldsymbol\alpha)$. The prover sends the Ajtai commitment
+$C_Q=\Ah Q$ to the digit table $Q$. Once the verifier samples $\yy$,
+the prover claims $t_Q=P_Q(\yy)$. Expanding the coefficients in $P_Q$
+gives the inner product
+\[
+ t_Q\stackrel{?}{=}\sum_{i,j} Q_{i,j} W_{\yy}[i,j],
+ \qquad W_{\yy}[i,j]=3^j y_r(1-y_s)\prod_{h=0}^3 y_h^{\alpha_h}.
+\]
+In $\mathbb F_q[X]/(X^N+1)$ this amounts to $N$ coefficient equalities. Once the prover has sent $t_Q$, the verifier samples
+$\theta$ uniformly from $\EE^N$, where $\EE=\mathbb F_{q^u}$, and takes
+the same random linear combination on both sides. For a ring element
+written in the basis $1,X,\ldots,X^{N-1}$, this map is
+\[
+ L_\theta\!\left(\sum_{c=0}^{N-1} a_c X^c\right)
+   =\sum_{c=0}^{N-1}\theta_c a_c .
+\]
+If the two ring elements differ, the projected values agree with
+probability $1/|\EE|$.
+
+Write $Q_{i,j}=\sum_c z_{c,i,j}X^c$. By linearity, the weight of the
+scalar digit $z_{c,i,j}$ in the projected sum is the public value
+$H_\theta(c,i,j)=L_\theta(X^c W_{\yy}[i,j])$. We encode $(c,i,j)$
+as a Boolean address $x$ of length $s$ and give unused addresses
+weight zero. Let $\widetilde z$ and $\widetilde H_\theta$ denote the
+multilinear extensions of the digit and weight tables. The sumcheck
+claim for the correction is
+\[
+ \sum_{x\in\{0,1\}^s}
+ \underbrace{\widetilde z(x)}_{\text{degree }1}\,
+ \underbrace{\widetilde H_\theta(x)}_{\text{degree }1}
+ \ \stackrel{?}{=}\ L_\theta(t_Q).
+\]
+The degree labels refer to each variable separately. We must
+also check that every digit belongs to $\{-1,0,1\}$, or equivalently
+that $z^3-z=z(z-1)(z+1)=0$. A plain sum of these residuals could
+vanish by cancellation. Instead, the verifier samples an independent
+uniform $\tau\in\EE^s$ and checks their multilinear extension at $\tau$,
+\[
+ \sum_{x\in\{0,1\}^s}
+ \underbrace{\eqp(\tau,x)}_{\text{degree }1}\,
+ \underbrace{\bigl(\widetilde z(x)^3-\widetilde z(x)\bigr)}_{\text{degree }3}
+ \ \stackrel{?}{=}\ 0,
+ \qquad
+ \eqp(\tau,x)=\prod_{\ell}
+ \bigl((1-\tau_\ell)(1-x_\ell)+\tau_\ell x_\ell\bigr).
+\]
+
+The two summands have individual degrees at most $1+1=2$ and $1+3=4$.
+Provided the digit table fits the existing domain, both sums run over
+the same Boolean cube as the range checks at the end of each
+ProtogaLattice iteration. We therefore batch all the claims with random
+field multipliers in the same degree-four sumcheck (Section~\ref{sec:rp}).
+This adds neither rounds nor coefficients to the round polynomials.
+
+At the final sumcheck point the verifier still has to evaluate
+$\widetilde H_\theta$. The factor $X^c$ depends only on the coefficient index $c$, whereas $W_{\yy}[i,j]$ depends only on
+the table position $(i,j)$. Split the point accordingly into $(c^*,r_1)$.
+The two factors use disjoint variables, so their multilinear extensions
+multiply. By linearity of $L_\theta$ we obtain
+\[
+ \widetilde H_\theta(c^*,r_1)=
+ L_\theta\!\left(
+ \left[\sum_{c=0}^{N-1}\eqp(c^*,\operatorname{bits}(c))X^c\right]
+ \widetilde W_{\yy}(r_1)
+ \right).
+\]
+The bracketed polynomial takes $O(N)$ field operations to form. How
+can we evaluate $\widetilde W_{\yy}(r_1)$ without visiting all
+$\binom{k+D}{k}$ monomials of degree at most $D=d-2$ in $k$ variables?
+
+\paragraph{Evaluating the monomial weights by binary addition.}
+The pair indices, exponents, digit index and padding use disjoint
+blocks of $r_1$, so we can evaluate their weights separately and
+multiply the results. Let $\xi_{i,b}$ be the coordinate for bit $b$ of
+exponent $\alpha_i$, with $L=\lceil\log_2(D+1)\rceil$ bits per exponent.
+The exponent block contributes
+\[
+ M_{\yy}(\xi)=\sum_{|\boldsymbol\alpha|\le D}
+ \eqp(\xi,\operatorname{bits}(\boldsymbol\alpha))
+ \prod_{i=0}^{k-1} y_i^{\alpha_i}.
+\]
+If $D=0$, this factor is one. Otherwise, the only link between the
+exponents is the bound on their sum. We can enforce it by adding the
+exponents in binary, starting at the least significant bit. We include
+the offset $B_{\rm off}=2^L-1-D$ as well. Then
+\[
+ |\boldsymbol\alpha|\le D
+ \quad\Longleftrightarrow\quad
+ \alpha_0+\cdots+\alpha_{k-1}+B_{\rm off}<2^L
+ \quad\Longleftrightarrow\quad
+ \text{the final carry is zero}.
+\]
+In our example $D=2$, so $L=2$ and $B_{\rm off}=1$. Consider two
+monomials whose exponents are all zero or one. The low column includes
+the offset, and the high column receives only the carry from the low column.
+\[
+\begin{array}{c@{\qquad}c@{\qquad}c@{\qquad}c}
+ \text{Monomial} &\text{Low column sum}&\text{Carry into high column}&\text{Final carry}\\
+ Y_0Y_2    &2+1=3&\lfloor 3/2\rfloor=1 &\lfloor 1/2\rfloor=0\\
+ Y_0Y_1Y_2 &3+1=4&\lfloor 4/2\rfloor=2 &\lfloor 2/2\rfloor=1
+\end{array}
+\]
+Only $Y_0Y_2$ contributes. The same test works for every exponent vector,
+but running it once per monomial would still be expensive.
+
+Instead, we group partial assignments by their carry. All assignments
+in a group admit exactly the same choices of the remaining bits. In column $b$, choosing bit zero for $\alpha_i$ contributes
+$1-\xi_{i,b}$, while choosing one contributes $\xi_{i,b}y_i^{2^b}$.
+Marking each one by a factor of $Z$ gives
+\[
+ \prod_{i=0}^{k-1}\bigl(1-\xi_{i,b}+\xi_{i,b}y_i^{2^b}Z\bigr)
+ =\sum_{j=0}^{k}p_b[j]Z^j .
+\]
+Thus $p_b[j]$ collects the weight of all choices with exactly $j$ ones.
+Let $S_b[c]$ be the total weight reaching column $b$ with carry $c$.
+Initially $S_0[0]=1$ and the other entries vanish. If $B_b$ is bit $b$
+of $B_{\rm off}$, the incoming carry $c$ and $j$ ones produce the
+outgoing carry $\lfloor(c+j+B_b)/2\rfloor$. Hence
+\[
+ S_{b+1}[t]=\sum_{\lfloor(c+j+B_b)/2\rfloor=t}S_b[c]\,p_b[j],
+ \qquad M_{\yy}(\xi)=S_L[0].
+\]
+Each update multiplies the weight of the lower columns by the weight
+of the current column. Thus $S_L[0]$ sums precisely the terms of
+$M_{\yy}$ that pass the degree test.
+
+\paragraph{Why the cost is logarithmic.}
+There are at most $k+1$ carries, since $c,j\le k$ implies
+$\lfloor(c+j+B_b)/2\rfloor\le k$. Multiplying the $k$ linear factors
+and updating all $(c,j)$ pairs costs $O(k^2)$ ring operations per column.
+Successive squaring supplies the powers $y_i^{2^b}$. The pair block
+takes $O(k)$ ring operations by prefix sums (Section~\ref{sec:weights}).
+With $J=\lceil\log_3 q\rceil$ digits and $p=\log_2\mh$ address bits
+for a padded table of length $\mh$, the digit and padding blocks take
+$O(J+p)$ field operations. Including the coefficient projection and
+the final multiplication modulo $X^N+1$, the cost of $\widetilde H_\theta$
+is
+\[
+ O(k+k^2L+1)\ \text{ring operations}
+ \quad\text{and}\quad O(N+J+p)\ \text{field operations}.
+\]
+The exponent block alone occupies $kL$ of the $p$ address bits.
+Consequently $k^2L\le kp$. For fixed arity $k$ and ring parameters
+$N,q,u$, each ring operation has constant cost and the bound becomes
+\[
+ O(1+k^2L+p)=O(p)=O(\log_2\mh)
+ \quad\text{field operations}.
+\]
+
+To recover $\widetilde z(c^*,r_1)$, the verifier uses the ring evaluation
+$\widetilde Q(r_1)$ supplied by the prover. The prover also sends
+$\widetilde Q(r_0)$ at the old point so the side accumulator can carry
+the opening into the next iteration.
+
+The commitment costs $\kappa$ base-ring elements, the correction costs one
+and the two evaluations cost $2u$, where $u$ is the extension degree.
+For $\kappa=54$ and $u=2$ this comes to 59 elements. For a quadratic relation, on the other hand, the ten
+quotients are constants and cost only ten elements to send directly.
+We leave the two-digit bootstrap unchanged throughout. Section~\ref{sec:cost} gives the comparison
+for general degree and arity, including the space needed for the digits.
+
+\section{Accumulator Relations}
+\label{sec:relations}
+We work over $\RR=\mathbb F_q[X]/(X^N+1)$, where $q>3$ is prime and $N$ is
+a power of two. The range proof uses $\EE=\mathbb F_{q^u}$ and
+$R_{\EE}=\EE[X]/(X^N+1)$. We write $\norm{\cdot}$ for the largest absolute
+value of a centered coefficient, taken over all entries of a vector.
+
+The two accumulators share a uniform
+commitment key $\Ah\in\RR^{\kappa\times\mh}$. The main accumulator uses
+the first $m$ columns, denoted by $A$. The side accumulator uses the full
+key, since it must also accommodate the digit tables. Both $m$ and $\mh$
+are powers of two. We write $p=\log_2\mh$ and extend shorter vectors by zeros,
+so that a commitment under $A$ is also a commitment under $\Ah$.
+
+For a pair $P=(x,w)$ of public coordinates and a private witness, let
+$f_i(P)$ be the constraint in row $i$. We assume that $f_i(0)=0$ and
+that each $f_i$ has total degree at most $d$, with $d\ge2$. After padding
+with zero rows to length $2^\ell$, we combine the constraints using
+\[
+ \Phi_\beta(P)=\sum_{i=0}^{2^\ell-1} f_i(P)\prod_{h:i_h=1}\beta_h ,
+\]
+where $i_h$ is bit $h$ of $i$. The main accumulator records the value of
+this polynomial on the running pair $P_0$. The side accumulator records
+one evaluation of the multilinear extension (MLE) of a table $U$.
+The two public states and the corresponding witness conditions are
+\[
+\begin{array}{lll}
+ (x_0,C_0,\beta,e) & Aw_0=C_0,\quad \Phi_\beta(P_0)=e, &
+ \norm{w_0}\le\gamma,\\
+ (C_U,r_0,v_0) & \Ah U=C_U,\quad\widetilde U(r_0)=v_0, &
+ \norm{U}\le B .
+\end{array}
+\]
+Here $r_0\in\EE^p$, $v_0\in R_{\EE}$ and a tilde denotes multilinear
+extension. Initially $U=0$ and $r_0=0$. Each fresh pair $P_j$, for
+$1\le j\le k$, satisfies $Aw_j=C_j$, $f(P_j)=0$ and $\norm{w_j}\le1$.
+
+\section{Folding with a Committed Quotient}
+\label{sec:fold}
+Figure~\ref{fig:cycle} follows the order of the three protocols in
+ProtogaLattice~\cite[Figs.~2, 3 and 5]{pgl}. The commitment $C_Q$ and the
+correction $t_Q$ take the place of the quotient list in PGL-Fold. The
+verifier uses $t_Q$ immediately, but checks it only in PGL-RP, after
+PGL-Boot has reduced the witness norm.
+
+Throughout the protocol the verifier draws short challenges independently
+and uniformly from $\CC\subset\RR$. We require that the difference of any
+two distinct elements of $\CC$ be a unit and that multiplication by any
+element of $\CC$ have operator norm at most $T\ge1$ for the coefficient
+infinity norm.
+
+\begin{figure}[htbp]
+\centering
+\setlength{\fboxsep}{8pt}
+\fbox{\begin{minipage}{.88\linewidth}
+\small
+\textbf{Public input.} Main and side states from Section~\ref{sec:relations}
+and fresh pairs $(x_j,C_j)_{j=1}^k$.\\
+\textbf{Prover input.} Openings $w_0,U,w_1,\ldots,w_k$.
+\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcl@{}}
+\underline{\textbf{Prover}} & & \underline{\textbf{Verifier}}\\[3pt]
+\multicolumn{3}{@{}l}{\textsc{PGL-Fold}}\\
+Form $F$ & $\xleftarrow{\qquad\delta\qquad}$ & Sample $\delta\in\CC$\\
+Send nonconstant coefficients & $\xrightarrow{\quad F_1,\ldots,F_\ell\quad}$ & Set $F(0)=e$\\
+Compute $H$ and $Q$ & $\xleftarrow{\qquad\alpha\qquad}$ & Update $\beta$ to $\beta'$\\
+Commit to the digits & $\xrightarrow{\qquad C_Q\qquad}$ & Fix the commitment\\
+Evaluate the correction & $\xleftarrow{\qquad\yy\qquad}$ & Sample $\yy\in\CC^k$\\
+Form $w_*$ & $\xrightarrow{\qquad t_Q\qquad}$ & Compute $x_*,C_*,e_*$\\[3pt]
+\multicolumn{3}{@{}l}{\textsc{PGL-Boot}}\\
+Decompose $w_*$ & $\xrightarrow{\;C_b,e_b,(K^B_{rs})\;}$ & Derive $C_a,e_a$\\
+Form $w^+$ & $\xleftarrow{\qquad z\qquad}$ & Update the main state\\[3pt]
+\multicolumn{3}{@{}l}{\textsc{PGL-RP}}\\
+Commit to witness digits & $\xrightarrow{\qquad C_a^{\rm dig}\qquad}$ & Sample the mixing challenges\\
+\multicolumn{3}{@{}l}{Run one sumcheck, check both endpoints and update the side state
+(Section~\ref{sec:rp}).}
+\end{tabular*}
+\end{minipage}}
+\caption{One cycle of ProtogaLattice with a deferred quotient opening.}
+\label{fig:cycle}
+\end{figure}
+
+\subsection{Row Weights and Fold Identity}
+The first two challenges change the weights of the constraints. Once all
+$x_j,C_j$ are fixed, the verifier samples $\delta\in\CC$, which determines
+the direction $\zeta_h=\delta^{2^h}$ for $0\le h<\ell$. The prover sends
+the $\ell$ nonconstant coefficients of $F(Z)=\Phi_{\beta+Z\zeta}(P_0)$.
+The verifier already knows the constant term $F(0)=e$. It samples
+$\alpha\in\CC$ and sets $\beta'=\beta+\alpha\zeta$, so that the running
+pair now contributes $F(\alpha)$.
+
+To see where the quotients enter, write $L_0=Y_0$, $L_j=Y_j-Y_{j-1}$ for
+$0<j<k$ and $L_k=1-Y_{k-1}$. At the Boolean point with $j$ initial zeros
+followed by $k-j$ ones, the linear combination $\sum_i L_i(\YY)P_i$
+selects $P_j$. Thus its constraint value agrees with $Y_0 F(\alpha)$ at
+all $k+1$ such points. Each $Z_{rs}(\YY)=Y_r(1-Y_s)$ with $r\le s$
+vanishes at these points as well. For an honest fold we have
+\begin{equation}\label{eq:fold}
+ H(\YY)=\Phi_{\beta'}\!\left(\sum_{j=0}^k L_j(\YY)P_j\right)
+ =Y_0 F(\alpha)+\sum_{0\le r\le s<k}Z_{rs}(\YY)K_{rs}(\YY).
+\end{equation}
+The quotients $K_{rs}$ have total degree at most $D=d-2$.
+Section~\ref{sec:prover} constructs them by reducing one monomial at a time.
+
+\subsection{Commitment and Correction}
+Write $K_{rs}=\sum_{|a|\le D} \mathbf A[r,s,a]\YY^a$, where
+$|a|=\sum_i a_i$ and $\YY^a=\prod_iY_i^{a_i}$. Expanding each centered
+coefficient of each ring element in balanced ternary gives a table $Q$
+with $J=\lceil\log_3 q\rceil$ digits per entry of $\mathbf A$ and
+\[
+ \mathbf A[r,s,a]=\sum_{j=0}^{J-1}3^j Q[r,s,a,j],\qquad
+ \norm{Q}\le1,\qquad C_Q=\Ah Q.
+\]
+The prover sends $C_Q$ before the verifier samples $\yy\in\CC^k$.
+The weight at each valid address is
+$W_{\yy}[r,s,a,j]=3^j Z_{rs}(\yy)\yy^a$. All unused addresses have
+weight zero. The prover sends $t_Q=\sum_i Q[i]W_{\yy}[i]$, and the
+verifier updates the main claim to
+\[
+ e_* = y_0 F(\alpha)+t_Q,\qquad
+ (x_*,C_*)=\sum_{j=0}^k L_j(\yy)(x_j,C_j).
+\]
+The same linear combination of the $w_j$ gives the intermediate witness
+$w_*$. Its coefficients can be too large to use it as the running witness
+in the next fold.
+
+\subsection{Bootstrapping with Explicit Quotients}
+The prover writes $w_*=a_0+b a_1$ in signed base $b$ with digit magnitudes
+below $b$. We now fold the three points $(x_*,a_0),(0,a_1),(0,0)$.
+There is a useful choice of evaluation point for this fold. At
+$D_b=(1,1+b)$ the first two weights are $1$ and $b$, so the combination
+recovers $(x_*,w_*)$. The last point contributes zero both to the witness
+and to the constraint value.
+
+Consequently the verifier can infer the claims about $a_0$ from those
+about $a_1$. The prover sends $C_b=Aa_1$, $e_b=\Phi_{\beta'}(0,a_1)$
+and the coefficients of all three bootstrap quotients of degree at most
+$D$. Writing $P_B=\sum_{r\le s<2} Z_{rs}K^B_{rs}$, the verifier obtains
+$C_a=C_*-bC_b$ and $e_a=e_*-be_b-P_B(D_b)$. It then samples a fresh
+$z\in\CC^2$ and keeps $\beta'$ together with
+\[
+ (x^+,C^+_w)=z_0(x_*,C_a)+(z_1-z_0)(0,C_b),\qquad
+ e^+=z_0e_a+(z_1-z_0)e_b+P_B(z).
+\]
+The new witness is $w^+=z_0a_0+(z_1-z_0)a_1$.
+
+\subsection{Range Proof and Side Accumulator}
+\label{sec:rp}
+\paragraph{Representing a bounded witness.}
+Ordinary balanced ternary would in general certify a slightly larger
+interval than the one we need. For instance, two ternary digits with
+weights $1,3$ cover $[-4,4]$. If the desired bound is three, weights
+$1,2$ suffice and rule out both endpoints of the larger interval.
+For a bound $G\ge1$ we use $t_G=\lceil\log_3(2G+1)\rceil$ digits.
+The first $t_G-1$ weights are successive powers of three starting at one.
+They cover $[-A_G,A_G]$ for $A_G=(3^{t_G-1}-1)/2$. We choose the last
+weight to be $G-A_G$. Since it is at most $2A_G+1$, the three translates
+of this interval cover exactly $[-G,G]$ without gaps.
+
+The prover concatenates the ternary limbs of $w_0,w_*$ in a table $D_a$
+and sends $C_a^{\rm dig}=\Ah D_a$. The corresponding weight vectors
+$g_0,g_*$ have disjoint support on the limb indices. Their entries sum to
+$\gamma$ and $\gamma'$, respectively, where $\gamma'$ bounds the
+intermediate witness.
+
+\paragraph{Batched sumcheck.}
+A Boolean string $x=(c,i)$ of length $s=p+\log_2 N$ selects coefficient
+$c$ of the ring element at position $i$. Writing $\cf$ for the coefficient vector, we denote the scalar MLE of
+$\cf_c(V[i])$ by $v_V(c,i)$, using $d_a,q_D,\omega_j$ for the tables
+$D_a,Q,w_j$, respectively. Let $h'$ consist of the high $\log_2(\mh/m)$
+bits of $i$, which select a limb, and let $x'$ contain the remaining
+bits of $x$, including $c$.
+
+For $Q$, the position $i$ includes the digit index, so $q_D=\widetilde z$ in the notation of \hyperlink{section.1}{Section~1}. Once the commitments
+and $t_Q$ are fixed, the verifier samples $\theta\in\EE^N$, $\tau\in\EE^s$
+and one field multiplier per test, all independently and uniformly.
+Write $H_\theta(c,i)=L_\theta(X^c W_{\yy}[i])$, let $\tau'$ be the
+restriction of $\tau$ to the coordinates of $x'$, and put
+$P(h')=1-\prod_j(1-h'_j)$. The prover runs sumcheck on a random linear combination of
+\begin{equation}\label{eq:tests}
+\begin{array}{@{}ll@{}}
+\eqp(\tau,x)\,(v^3-v)
+ & v\in\{d_a,q_D,\omega_1,\ldots,\omega_k\},\\
+\eqp(\tau,x)\,P(h')\,v
+ & v\in\{\omega_0,\omega_*,\omega_1,\ldots,\omega_k\},\\
+\eqp(\tau',x')\,(\widetilde g_j(h')d_a-\omega_j)
+ & j\in\{0,*\},\\
+ q_D\,\widetilde H_\theta(x) & \text{quotient correction}.
+\end{array}
+\end{equation}
+The first row enforces ternary coefficients. The second forces each
+ordinary witness to vanish outside its first $m$ entries. In the third
+row we omit the limb bits from the equality polynomial so that summing
+over them reconstructs the witness. The only test with a possibly
+nonzero sum is the last one. If its multiplier is $\mu$, the target for
+the entire sumcheck is $\mu\langle\theta,\cf(t_Q)\rangle$.
+
+In each of the $s$ rounds the prover sends
+the values of the round polynomial at $0,2,3,4$. The verifier obtains
+its value at $1$ from the running sum and evaluates the interpolant at
+a fresh uniform field challenge.
+
+\paragraph{Side accumulator update.}
+Let $(c^*,r_1)$ be the final sumcheck point. The verifier knows $C_V=\Ah V$ for each table $V$ in
+$\mathcal V=(D_a,w_0,w_*,w_1,\ldots,w_k,Q)$. The prover sends $a_V=\widetilde V(r_0)$ and
+$b_V=\widetilde V(r_1)$ for every $V$, as well as $\widetilde U(r_1)$.
+
+The verifier uses the values $b_V$ to check the final sumcheck claim at
+$(c^*,r_1)$ as in Section~\ref{sec:weights}, then samples independent
+$\chi_V\in\CC$. The prover updates the table and the verifier updates its commitment by
+\begin{equation}\label{eq:update}
+ U^+=U+\sum_{V\in\mathcal V}\chi_V V,\qquad
+ C_U^+=C_U+\sum_{V\in\mathcal V}\chi_V C_V .
+\end{equation}
+To carry just one evaluation into the next cycle, the prover sends the
+coefficients of the restriction to the line through $r_0$ and $r_1$,
+$G(Z)=\widetilde{U^+}((1-Z)r_0+Zr_1)$. The verifier checks $\deg G\le p$ and
+\[
+ G(0)=v_0+\sum_{V\in\mathcal V}\chi_V a_V,\qquad
+ G(1)=\widetilde U(r_1)+\sum_{V\in\mathcal V}\chi_V b_V .
+\]
+Here $\widetilde U(r_1)$ is the value announced by the prover. The
+verifier samples $\eta\in\EE$ uniformly and keeps
+$(C_U^+,(1-\eta)r_0+\eta r_1,G(\eta))$ alongside the main state.
+
+\subsection{Evaluation of the Public Weight}
+\label{sec:weights}
+Write $\chi_j(a)=\eqp(a,\operatorname{bits}(j))$, using as many bits as
+there are coordinates in $a$. Expanding first in the position variables
+gives the scalar evaluation of each table from its ring evaluation,
+\[
+ v_V(c,i)=\sum_{j=0}^{N-1}\chi_j(c)\cf_j(\widetilde V(i)).
+\]
+For $\widetilde H_\theta(c,i)$ we use the formula in \hyperlink{section.1}{Section~1}.
+Multiplication in $R_{\EE}$ reduces powers modulo $X^N+1$, giving
+the correct sign to terms that wrap around.
+
+Let $h=\lceil\log_2 k\rceil$, $L=\lceil\log_2(D+1)\rceil$ and $j_*=\lceil\log_2 J\rceil$.
+We allocate $h$ bits to each pair index, $L$ to each exponent and $j_*$
+to the digit index, with the least significant bit first in each block.
+Accordingly, $i$ splits into pair coordinates $a,b'$, exponent coordinates
+$\xi$, digit coordinates $\lambda$ and unused high bits $\pi$. This
+layout lets us factor the extension as
+\[
+ \widetilde W_{\yy}(i)=P_{\yy}(a,b')\,M_{\yy}(\xi)
+ \left(\sum_{j=0}^{J-1}3^j\chi_j(\lambda)\right)\prod_t(1-\pi_t).
+\]
+Each factor is multilinear in its own block of variables, so their
+product is multilinear too. It suffices to check the weights on Boolean inputs.
+In particular, we must give every invalid address weight zero, since a
+dishonest prover could place nonzero digits there.
+
+For the pair indices the only restriction besides the size of each
+index is $r\le s$. Summing over $r$ first gives
+\[
+ P_{\yy}(a,b')=\sum_{s=0}^{k-1}(1-y_s)\chi_s(b')
+             \left(\sum_{r=0}^{s}y_r\chi_r(a)\right).
+\]
+
+After generating the two binary bases by successive splits, the verifier
+maintains the inner sum as it runs through $s=0,\ldots,k-1$.
+
+The verifier evaluates $M_{\yy}(\xi)$ by the carry recurrence of
+\hyperlink{section.1}{Section~1}, taking $M_{\yy}=1$ when $D=0$.
+
+\section{Security Analysis}
+\label{sec:extract}
+We prove soundness by following the protocol in reverse order. Starting with an opening of the final
+side accumulator, we recover the table $Q$ and show that it determines
+a polynomial fixed before $\yy$ was sampled. Only then can we use the
+fold identity to recover the input relations.
+
+\begin{lemma}[Completeness]
+Under the norm conditions of Section~\ref{sec:norm}, an honest cycle
+maps valid inputs to valid main and side accumulators.
+\end{lemma}
+\begin{proof}
+For honest inputs the fold identity~\eqref{eq:fold} and the bootstrap identity
+give the new main claim. The digit and projection identities give the exact mixed sum.
+Linearity of $\Ah$ and of evaluation gives both endpoints, and the restriction has
+degree at most $p$ because each of the $p$ position variables is affine in $Z$.
+The two updated witnesses therefore satisfy the stated relations.
+\end{proof}
+
+\subsection{One-Cycle Reduction of Knowledge}
+Let $B_*$ bound the side witnesses that occur during extraction, as
+specified in Section~\ref{sec:norm}. We use Module-SIS for the full key
+$\Ah$. Any collision for $A$ extends to one for $\Ah$ by zero padding.
+The coefficient bound we need for a nonzero integer kernel vector
+modulo $q$ is
+\[
+ B_{\rm SIS}=\max\{8TB_*,\ 2\gamma',\ 8T\gamma,\
+             2T(\gamma+T\gamma')+2\gamma(b+2)T\}.
+\]
+We assume that finding such a vector is hard. Let $\epsilon_{\rm SIS}$
+bound the success probability of each collision algorithm below, including
+the full cost of the bounded rewinds.
+
+\begin{theorem}[One-cycle extraction]\label{thm:extraction}
+Under the stated Module-SIS assumption and norm conditions, an extractor
+with classical reset access to a prover supplying valid output witnesses
+recovers the input openings and fresh witnesses in one public-coin cycle.
+The committed digits fix a correction of degree at most $d$ before $\yy$.
+For a limit of $R$ retries per coordinate, the loss in acceptance probability is at most
+\begin{equation}\label{eq:loss}
+\begin{aligned}
+ &\frac{p+5s+2}{|\EE|}
+ +\frac{(k+2)d+\ell+k(\ell+2^\ell-1)+k+5}{|\CC|}
+ +\frac{k+5}{R+1}\\[-2pt]
+ &\hspace{30mm}{}+(k+6)\sqrt{\epsilon_{\rm SIS}}+2\epsilon_{\rm SIS}.
+\end{aligned}
+\end{equation}
+\end{theorem}
+
+An opening recovered by rewinding may appear to depend on challenges
+that came after the commitment. The following observation lets us
+replace it in the analysis by a value that depends only on the transcript
+up to the commitment and the prover's random tape.
+
+\begin{lemma}[Binding at a transcript prefix]\label{lem:binding}
+Suppose two successful continuations with different extracted values yield
+a nonzero kernel vector of norm at most $B_{\rm SIS}$. The unconditional
+success mass outside a most likely value at the prefix is at most
+$\sqrt{\epsilon_{\rm SIS}}$.
+\end{lemma}
+\begin{proof}
+Fix the prover tape. At a prefix let $p_v$ be the conditional probability that a bounded
+extraction succeeds with value $v$, and $a=\sum_v p_v$. Two independent continuations
+succeed with different values with probability
+\[
+ a^2-\sum_v p_v^2\ \ge\ a(a-\max_v p_v)\ \ge\ (a-\max_v p_v)^2 .
+\]
+If every disagreement yields a nonzero short kernel vector, its probability is at most
+$\epsilon_{\rm SIS}$ over setup and both runs. Cauchy--Schwarz bounds the unconditional
+success mass outside the most likely value by $\sqrt{\epsilon_{\rm SIS}}$.
+If $a=0$ we may choose any default value. The extractor need never
+compute the most likely value. Its role is to let us test a fixed
+polynomial while keeping the challenges uniform.
+\end{proof}
+
+\subsection{Line and Endpoint Extraction}\label{sec:line}
+\begin{proof}[Proof of Theorem~\ref{thm:extraction}]
+We first check the line supplied by the prover. Two distinct openings
+of $C_U^+$ give a kernel vector of norm at most $2B_*$. By
+Lemma~\ref{lem:binding} we may fix the output opening before $\eta$,
+except for the loss in that lemma. If the line differs from the
+restriction of this opening, some coefficient of their difference is
+a nonzero polynomial of degree at most $p$. It vanishes at $\eta$ with
+probability at most $p/|\EE|$. Given the output witness, the extractor
+can check the entire line directly.
+
+The extractor takes the first accepting execution as its reference
+and rejects it if the line is incorrect.
+To recover a particular $V$, the extractor rewinds the prover to the
+choice of the multipliers and changes only $\chi_V$. Both endpoint
+messages are already fixed. Subtracting the commitment and endpoint
+equations of two accepting continuations with correct lines isolates
+the contribution of $V$. Writing $\Delta=\chi_V-\chi'_V$ for the
+nonzero difference and $D_V=U^+-U^{+\prime}$, we obtain
+\[
+ \Ah D_V=\Delta C_V,\qquad V=\Delta^{-1}D_V,\qquad
+ \norm{D_V}\le2B_*,\quad \|\Delta\|_{\op}\le2T .
+\]
+In particular, $V$ has the announced evaluations at both endpoints.
+Although $\Delta$ is a unit, its inverse need not be short. To compare
+two extractions at the same commitment we instead clear the denominators.
+The vector $\Delta' D_V-\Delta D'_V$ opens zero and has norm at most
+$8TB_*$. If the extracted tables differ, this vector is nonzero because
+both differences are units.
+
+Lemma~\ref{lem:binding} now lets us fix $w_0,w_1,\ldots,w_k$ before
+$\delta$, $Q$ before $\yy$, $w_*$ before $z$, and $D_a$ before the
+sumcheck challenges. In particular the polynomial
+\[
+ P_Q(\YY)=\sum_{\text{valid }(r,s,a,j)}
+       3^j Q[r,s,a,j]\YY^a Z_{rs}(\YY)
+\]
+has degree at most $D+2=d$ and is fixed before $\yy$. This is all
+we need from the quotient commitment. Different choices of quotient
+representatives that give the same correction polynomial are immaterial.
+
+The extractor forks all $k+4$ side multipliers from the same reference
+execution. One further fork, described in Section~\ref{sec:bounds},
+changes the second bootstrap coordinate. With $R$ retries per coordinate
+this takes at most $1+(k+5)R$ executions or suffixes. The extractor
+checks the recovered relations before returning the witnesses.
+
+\subsection{Sumcheck Soundness and Norm Bounds}
+\label{sec:norm}
+By the projection identity in \hyperlink{section.1}{Section~1}, the last row of~\eqref{eq:tests}
+sums to $L_\theta(P_Q(\yy))$. The difference $P_Q(\yy)-t_Q$ is fixed
+before $\theta$. If it is nonzero, fix all coordinates of $\theta$
+except one corresponding to a nonzero coefficient of the difference.
+Exactly one value of that coordinate hides the error, so the projection
+fails to detect it with probability $1/|\EE|$.
+
+Summing the first two rows of~\eqref{eq:tests} over the cube evaluates the MLEs of
+their Boolean residuals at $\tau$. The padding row forces all ordinary witnesses to
+vanish outside their first $m$ positions. Thus summing the reconstruction row over
+the limb index leaves precisely $\sum_h g_j(h)D_a[h]-w_j$ at each low address,
+coefficient by coefficient. The remaining sum evaluates its MLE at $\tau'$.
+If any such constraint fails, choose one failed residual before sampling $\tau$.
+Its nonzero MLE has total degree at most $s$, so the loss is at most $s/|\EE|$.
+
+Independent mixing hides a nonzero vector of residual sums with probability $1/|\EE|$.
+The four rows have individual degrees at most $4,3,2,2$. At the first disagreement
+with a true partial sum, a nonzero polynomial of degree at most four must vanish
+at a fresh challenge. A union bound over $s$ rounds costs $4s/|\EE|$.
+Section~\ref{sec:line} authenticates the values used in the last comparison.
+Thus, except with total field loss $(5s+2)/|\EE|$ for these checks,
+$t_Q=P_Q(\yy)$ and all required range equations hold.
+
+We next bound the norms in both directions of the reduction. For the
+main accumulator we choose an integer base $b\ge2$ and integer bounds
+satisfying
+\[
+ \gamma=3T(b-1),\qquad T\gamma+(2k-1)T+1\le\gamma'<q/2,
+ \qquad \gamma'<b^2 .
+\]
+The operators multiplying $w_0,w_1,\ldots,w_k$ in the fold have norms
+bounded by $T,2T,\ldots,2T,1+T$, respectively. This gives the lower
+bound required of $\gamma'$. Since $\gamma'<b^2$, the intermediate
+witness admits a signed two-digit decomposition. The bootstrap then
+multiplies the two digits by elements of operator norms at most $T$ and
+$2T$, bringing the witness norm back to at most $\gamma$.
+
+For the side accumulator, the ternary checks bound $D_a,Q$ and all
+$k$ fresh witnesses by one, and reconstruction bounds $w_0,w_*$ by
+$\gamma,\gamma'$. Thus~\eqref{eq:update} gives
+\[
+ \Delta_{\RP}=T(2+\gamma+\gamma'+k),\qquad
+ \norm{U^+}\le B+\Delta_{\RP}.
+\]
+The table $Q$ accounts for just $T$ of this bound, independently of
+the number of quotient coefficients. In reverse, the extractor subtracts
+$\sum_V\chi_V V$ from the output opening. The commitment equation
+and the check at $r_0$ give $C_U$ and $v_0$ for the resulting table.
+If the output bound is $B_{\rm out}$, the recovered input has norm
+at most $B_{\rm out}+\Delta_{\RP}$. Starting at zero, $H_c$ forward
+steps give a bound of $H_c\Delta_{\RP}$, so $B_*=2H_c\Delta_{\RP}$
+also covers up to $H_c$ steps in reverse.
+
+\subsection{Recovery of the Main Relation}
+\label{sec:bounds}
+We recover the intermediate claim by evaluating the bootstrap identity
+at the point $D_b$ used to decompose $w_*$. To justify this evaluation,
+we first need a witness expression that holds as a polynomial in $z$.
+Writing $h(z)=z_1-(b+1)z_0$, the commitment equation becomes
+$C_w^+=z_0C_*+h(z)C_b$. Thus varying $z_1$ alone isolates $C_b$.
+The difference $D_b'$ of the two output witnesses satisfies
+$AD_b'=\Delta_b C_b$ with $\Delta_b=z_1-z'_1$ and $\norm{D_b'}\le2\gamma$.
+As in Section~\ref{sec:line}, the cross-product bound $8T\gamma$ fixes
+$a_1=\Delta_b^{-1}D_b'$ before $z$. For the first output $w^+$,
+\[
+ A\big[\Delta_b(w^+-z_0w_*)-h(z)D_b'\big]=0 .
+\]
+The last term in $B_{\rm SIS}$ bounds the norm of the vector in brackets.
+By binding, $w^+=z_0w_*+h(z)a_1$. Substituting this expression in the
+output relation gives an equality between two polynomials of degree at
+most $d$, both fixed before $z$. A false identity passes the test with
+probability at most $2d/|\CC|$. At $D_b=(1,1+b)$ we have $h(D_b)=0$,
+so the identity gives $\Phi_{\beta'}(P_*)=e_*$. Here and below, we can
+apply the polynomial test over any field factor on which the error
+is nonzero. Unit differences ensure that distinct challenges remain
+distinct in that factor.
+
+We can now undo the fold. The difference $w_*-\sum_j L_j(\yy)w_j$
+opens zero and has norm at most $2\gamma'$. Binding forces it to vanish,
+and the sumcheck has given us $t_Q=P_Q(\yy)$. Hence
+$H(\yy)=y_0F(\alpha)+P_Q(\yy)$. Both polynomials were fixed before
+$\yy$, so the loss in passing from this evaluation to a polynomial
+identity is at most $kd/|\CC|$.
+
+At the Boolean point with $j$ initial zeros followed by ones, every
+$Z_{rs}$ vanishes and only $L_j$ survives. We thus recover
+$\Phi_{\beta'}(P_0)=F(\alpha)$ and $\Phi_{\beta'}(P_j)=0$ for $j>0$.
+The first equality is a test in $\alpha$ of degree at most $\ell$.
+Evaluating the resulting identity at $\alpha=0$ recovers $e$.
+For each fresh input the polynomial in $(\alpha,\delta)$ has individual
+degrees at most $\ell,2^\ell-1$. The powers $\delta^{2^h}$ in the row
+weights now explain how to recover the separate constraints. Row $i$
+has highest $\delta$-degree $i$, with coefficient
+$\alpha^{\mathrm{wt}(i)}f_i(P_j)$, where $\mathrm{wt}$ counts set bits.
+Reading the coefficients in descending order of $i$ gives
+$f_i(P_j)=0$ for every row.
+
+\paragraph{Accounting for the rewinds.}
+Each fork allows $R$ independent retries. With other
+challenges fixed, let $a$ be the mass of acceptable continuations, requiring a correct
+line for side forks. Each retry succeeds distinctly with probability at least
+$(a-1/|\CC|)_+$. Since $x(1-x)^R\le1/(R+1)$, the mass of successful first runs
+without a fork is at most $1/|\CC|+1/(R+1)$. Summing over $k+5$ forks, $k+6$
+prefix comparisons and two direct collision tests gives the bound in~\eqref{eq:loss}.
+\end{proof}
+
+Theorem~\ref{thm:extraction} concerns one public-coin cycle. Polynomial
+extraction time at arbitrary depth and security after Fiat--Shamir
+remain outside its scope.
+
+\section{Communication and Verifier Complexity}
+\label{sec:cost}
+For each of the $\binom{k+1}{2}$ pairs $(r,s)$ the explicit protocol
+sends $\binom{k+D}{k}$ coefficients. To compare this cost with that of
+the committed version, we hold $k,d,\kappa,u$ and the range-proof domain
+fixed. Table~\ref{tab:messages} counts the messages that replace the
+coefficient list, in units of one element of $\RR$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Additional prover messages per cycle for a committed quotient.}\label{tab:messages}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Message & Base-ring elements\\\midrule
+One commitment $C_Q$ under the existing key & $\kappa$\\
+One correction $t_Q$ & $1$\\
+Two ring evaluations of $Q$ at $r_0,r_1$ over $\EE$ & $2u$\\\midrule
+Total per cycle & $\kappa+1+2u$\\\bottomrule
+\end{tabular}
+\end{table}
+
+Including $Q$ in the sumcheck changes neither its degree nor its number
+of variables under these assumptions. The line polynomial and the
+evaluation $\widetilde U(r_1)$ are already part of the range proof,
+and both versions send the same bootstrap quotients. Subtracting the
+cost in Table~\ref{tab:messages} gives a saving per cycle of
+\begin{equation}\label{eq:saving}
+ S=\frac{k(k+1)}{2}\binom{k+d-2}{k}-(\kappa+1+2u).
+\end{equation}
+In our degree-four example we save 91 ring elements per cycle. In
+general this amounts to $S/k$ elements per fresh witness. With fixed-width
+coefficients the saving per cycle is $SN\lceil\log_2 q\rceil$ bits before
+byte alignment.
+
+\subsection{Domain Capacity}
+The qualification about the range-proof domain matters because the
+digit table can be much larger than the coefficient list. The regular
+address layout of Section~\ref{sec:weights} allocates space even to
+pairs with $r>s$ and exponent vectors of total degree greater than $D$.
+The table therefore takes $M_Q=2^{2h+kL+j_*}$ slots. The witness limbs
+alone require a power-of-two length of
+$m\,2^{\lceil\log_2(t_\gamma+t_{\gamma'})\rceil}$. Since we commit to
+the two tables separately under the same key, they fit precisely when
+\[
+ \mh\ \ge\ \max\!\left\{
+ m\,2^{\lceil\log_2(t_\gamma+t_{\gamma'})\rceil},\,M_Q\right\}.
+\]
+If fitting $Q$ requires increasing the key length by a factor $2^a$,
+the sumcheck gains $a$ rounds and the line polynomial gains $a$
+coefficients. In that case the comparison must also account for these
+messages and any changes to the key rank and soundness bounds.
+
+Table~\ref{tab:degree} illustrates the tradeoff for a 74-bit prime
+($J=47$, $j_*=6$) and $\mh\ge2^{22}$, assuming the witness limbs already
+fit. At degree three, sending the coefficients still costs nine fewer
+elements. At degree four, the explicit list triples in size while the
+cost of the commitment and the opening stays fixed. The percentages
+refer only to the messages that change.
+
+\par\medskip\noindent\begin{minipage}{\linewidth}
+\centering\small
+\captionsetup{type=table}
+\caption{Quotient communication in base-ring elements for $k=4$, $\kappa=54$ and $u=2$.}\label{tab:degree}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$d$ & $L$ & Digit slots $M_Q$ & Explicit & Committed & Saving\\\midrule
+2&0&1,024&10&59&$-490.0\%$\\
+3&1&16,384&50&59&$-18.0\%$\\
+4&2&262,144&150&59&$60.7\%$\\
+5&2&262,144&350&59&$83.1\%$\\
+6&3&4,194,304&700&59&$91.6\%$\\\bottomrule
+\end{tabular}
+\end{minipage}\par
+
+The verifier needs only $O(k)$ scratch space for the carry computation
+in \hyperlink{section.1}{Section~1}. It stores the current and next carry weights and the
+coefficients of one column polynomial at a time. The prover must
+construct and commit to the quotient digits and evaluate two additional
+sumcheck terms.
+
+\section{Prover Optimization: Direct Quotient Construction}
+\label{sec:prover}
+Our earlier implementation computed $H$ by evaluating the constraints
+on mixtures of the input traces and interpolating. For four fresh witnesses and a degree-six
+relation this required $\binom{6+4}{4}=210$ evaluations per fold.
+We can avoid all of them by working directly with the coefficients.
+
+A trace cell with value $x_j$ in $P_j$ has the affine form
+\[
+  X(\YY)=x_k+\sum_{j=0}^{k-1}(x_j-x_{j+1})Y_j .
+\]
+The prover can therefore compute the coefficients of the weighted constraint
+residual $H(\YY)$ directly. For example, if two cells have affine forms
+$A=a+\sum_j a_jY_j$ and $B=b+\sum_j b_jY_j$, the quadratic coefficients satisfy
+\[
+ [Y_rY_s](AB)=
+ \begin{cases}
+ a_rb_s+a_sb_r & \text{if }r<s,\\
+ a_rb_r        & \text{if }r=s.
+ \end{cases}
+\]
+
+In permutation and lookup constraints, several rows often contain the
+same product of folded transcript challenges. After substituting the
+public fixed columns, we group terms by this product $C_g(\YY)$. If
+$\lambda_i$ is the weight of row $i$ and $P_{ig}(\YY)$ collects the
+remaining cell products and fixed coefficients in group $g$, then
+\[
+ H(\YY)=\sum_g C_g(\YY)\left(\sum_i \lambda_i P_{ig}(\YY)\right).
+\]
+The circuit determines the groups, so we can multiply by $C_g$ once
+after accumulating the rows in group $g$. Similarly, when adjacent
+permutation or lookup cells occur through their difference, we form
+that difference first. If it vanishes, we can skip the product entirely.
+
+\subsection{Recovering the Quotients}
+\label{sec:recover-quotients}
+Once we have the coefficients of $H$, a simple reduction gives all the
+$K_{rs}$. We process monomials in descending total degree. In a term
+of degree at least two, let $r\le s$ be the two lowest variable indices
+present, counting multiplicity. Since $Z_{rs}=Y_r(1-Y_s)$, we have
+\[
+ cY_rY_sM=cY_rM-cMZ_{rs}.
+\]
+We add $-cM$ to $K_{rs}$ and continue with $cY_rM$, whose degree is
+one lower. Every contribution to a quotient thus has degree at most
+$d-2$. When only an affine remainder is left, its values at the $k+1$
+Boolean points of Section~\ref{sec:bounds} agree with those of $H$,
+since each reduction preserves these values. Successive differences
+at these points determine all the linear coefficients. For an honest
+fold the remainder must therefore be $Y_0F(\alpha)$, as claimed
+in~\eqref{eq:fold}. For $k=4$ the ten quotients go into $\mathbf A$ for digit decomposition.
+
+\subsection{Quotient Construction on SHA-256 Traces}
+We measured the cost of constructing the quotients on the 8,192-row
+SHA-256 circuit from Accordion~\cite{accordion}. The folded relation
+has degree six. For each of five batches of 64 preimages we used the
+same witness traces and scalar field for both methods. Accordion
+constructs one univariate quotient for the batch. Our implementation
+folds four fresh traces at a time and constructs sixteen quotient tables.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Quotient construction time for 64 SHA-256 preimages on one worker.}\label{tab:timing}
+\begin{tabular}{@{}lr@{}}\toprule
+Method & Median time\\\midrule
+Direct coefficients, including circuit preparation & 1.269\,s\\
+Accordion, univariate quotient & 2.91\,s\\
+Our earlier interpolation implementation (three batches) & 31.64\,s\\\bottomrule
+\end{tabular}
+\end{table}
+
+We ran all three implementations on an Apple M4 Max with one Rayon
+worker. As Table~\ref{tab:timing} shows, the most substantial improvement
+came from eliminating interpolation. Our earlier implementation took
+a median of 31.64 seconds over three batches, $24.9$ times the median
+for direct construction. A separate check matched all
+$16\cdot65{,}536$ coefficient slots.
+
+The comparison with Accordion is narrower. Its median time was
+$2.29$ times ours, but the two methods produce different quotients.
+In both cases we started with prepared traces and row weights. We
+included circuit preparation for the direct method and stopped the
+clock before digit decomposition, commitments, the range proof and
+the side accumulator update. A full comparison of prover time would also
+have to include these costs.
+
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{2}
+\small
+\bibitem{pgl}
+Balb\'as, D., Nitulescu, A., Plan\c{c}on, M.:
+ProtogaLattice: Lattice-based Algebraic Folding.
+Cryptology ePrint Archive, Paper
+\href{https://eprint.iacr.org/2026/1317}{2026/1317} (2026)
+
+\bibitem{accordion}
+Balb\'as, D., Nitulescu, A., Plan\c{c}on, M.:
+Accordion: Efficient Batch Proving via Algebraic Folding.
+Cryptology ePrint Archive, Paper
+\href{https://eprint.iacr.org/2026/2160}{2026/2160} (2026)
+\end{thebibliography}
+\end{document}

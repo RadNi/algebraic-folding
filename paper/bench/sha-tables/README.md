@@ -1,5 +1,13 @@
 # SHA-256 quotient construction for 64 preimages
 
+## Reduction order
+
+The recorded timings below precede the switch to removing the smallest and largest variable occurrences. They measure the earlier dense grid. The current hook uses the endpoint rule for both direct construction and interpolation. For four variables at degree six, 205 of 700 dense positions are admissible. The historical hook still packs into 65,536 slots for comparison.
+
+The updated divided-difference check evaluates the residual with coordinates before `r` zero, coordinates `r..s` at the challenge and later coordinates one. Subtracting the adjacent start and dividing by `y_r` isolates terms with minimum index `r`. Differencing successive ends and dividing by `1-y_s` gives the quotient evaluation for the endpoint rule. This diagnostic samples field values outside zero and one. The folding protocol uses no such inverses.
+
+After the change, a one-batch reference run matched all 1,048,576 padded positions over sixteen folds. A separate wide run checked every quotient at width four and the aggregate correction at width 64. Both upstream proofs verified. These are correctness checks. The original timing CSVs are unchanged.
+
 ## One fold with 64 fresh traces
 
 Each batch starts with one running witness and 64 fresh SHA-256 preimages. On the native quadratic circuit, a single fold built and packed all 2,080 constant ring quotients in **260.4 ms**. Sixteen folds of four took **57.7 ms** for the same inputs. The wide fold took **4.51×** as long. Each width passed a direct folded-relation check.
@@ -60,7 +68,7 @@ The earlier Accordion median was 2.92 s. Relative to that number, the native tab
 
 The instrumented upstream prover first builds its ordinary univariate quotient. Its original step 6 timer ends before our hook starts. The hook receives the same advice, public input, permutation, lookup, and challenge data from the same in-memory traces. Both paths use the authors’ row evaluator and scalar field. Accordion uses its original row weights. The table builder uses the updated ProtogaLattice row weights on each fold.
 
-The upstream circuit reports PLONK degree five. The relation has degree six in the variables that get folded, because these include transcript challenges. We evaluate the weighted residual polynomial on the 210 integer points of the four-variable degree-six simplex, interpolate the coefficients in the monomial basis, and reduce them by the generators Y_r(1−Y_s). The timer includes the affine trace directions, the walk between points, row evaluation, interpolation, polynomial division, and writing the padded table. Each fold has ten quotient polynomials of degree at most four, 700 valid coefficient positions, and 65,536 padded entries.
+The upstream circuit reports PLONK degree five. The relation has degree six in the variables that get folded, because these include transcript challenges. We evaluate the weighted residual polynomial on the 210 integer points of the four-variable degree-six simplex, interpolate the coefficients in the monomial basis, and reduce them by the generators Y_r(1−Y_s). The timer includes the affine trace directions, the walk between points, row evaluation, interpolation, polynomial division, and writing the padded table. Each fold has ten quotient polynomials of degree at most four, 700 dense coefficient positions, and 65,536 padded entries.
 
 Across sixteen folds, the median time after evaluation for interpolation, reduction, and packing was 7.1 ms. Almost all measured time went to constructing and evaluating the mixed traces at the 3,360 points. This reference implementation visits whole traces. The upstream univariate builder uses block-local evaluation and degree-specific cosets. This measurement does not establish a lower bound on multivariate table construction.
 

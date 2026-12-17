@@ -91,7 +91,7 @@ fn divide<F: Field>(
         let c = h.remove(&e).unwrap_or(F::ZERO);
         let r = e.iter().position(|v| *v > 0).unwrap();
         e[r] -= 1;
-        let s = e.iter().position(|v| *v > 0).unwrap();
+        let s = e.iter().rposition(|v| *v > 0).unwrap();
         e[s] -= 1;
         let idx = (0..r).map(|j| 4 - j).sum::<usize>() + s - r;
         *tables[idx].entry(e).or_insert(F::ZERO) -= c;
@@ -120,6 +120,7 @@ fn pack<F: Field>(tables: &[BTreeMap<Exp, F>], degree: usize) -> (usize, Vec<F>)
         for s in r..4 {
             for (exp, c) in &tables[pair] {
                 assert!(exp.iter().sum::<usize>() <= degree - 2);
+                assert!(exp[..r].iter().chain(&exp[s + 1..]).all(|&v| v == 0));
                 dense[slot(r, s, exp, bits)] = *c;
             }
             pair += 1;

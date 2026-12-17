@@ -4,7 +4,7 @@
 \usepackage{amsmath,amssymb,amsthm,booktabs,array,microtype}
 \usepackage[font=small,labelfont=bf,labelsep=period]{caption}
 \usepackage[colorlinks,linkcolor=red,citecolor=red,urlcolor=blue]{hyperref}
-\hypersetup{pdftitle={Accumulating the Quotient Opening in a Lattice Fold}}
+\hypersetup{pdftitle={Sparse Quotients and Deferred Openings in Lattice Folding}}
 \renewcommand{\figurename}{Fig.}
 \setlength{\parindent}{1.5em}
 \setlength{\emergencystretch}{1em}
@@ -38,7 +38,7 @@
 \newcommand{\op}{\mathrm{op}}
 \newcommand{\RP}{\mathrm{RP}}
 
-\title{Accumulating the Quotient Opening in a Lattice Fold}
+\title{Sparse Quotients and Deferred Openings in Lattice Folding}
 \author{}
 \date{}
 \makeatletter
@@ -57,65 +57,162 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-In ProtogaLattice the prover sends every coefficient of the folding quotients,
-although the verifier uses just one linear combination of them. We show how to
-check this combination in the range proof that already follows each fold.
-Before the fold challenge the prover commits to the balanced ternary digits
-of the coefficients. After the challenge it sends the claimed combination
-as one ring element. The side
-accumulator carries the opening of this commitment. For a degree-four relation
-and four fresh witnesses, the quotient messages shrink from 150 base-ring
-elements to 59 at key rank 54 and extension degree two, provided the digits fit
-in the existing range-proof domain. We give a public-coin reduction of knowledge
-for one cycle and determine when the change saves communication.
+The quotient list in a lattice fold admits a smaller explicit encoding.
+For a relation of degree $d$ and $k$ fresh witnesses, reduce each monomial
+using its smallest and largest variable indices. This gives exactly
+$\binom{k+d}{d}-k-1$ possible coefficient positions across all quotients.
+We construct these coefficients directly from affine witness expressions.
+A second option commits to their ternary digits and checks a single
+correction in the existing range proof. We give a compact address scheme
+and evaluate its public weights without scanning the coefficients.
+For a degree-six relation with four fresh witnesses, the dense quotient
+list costs 700 base-ring elements and the sparse list costs 205.
+At an illustrative key rank of 54 and extension degree two, the committed
+variant uses 59, a 71.2\% reduction in main quotient communication
+relative to the sparse list, assuming the same range-proof domain.
+We analyze one public-coin cycle
+and measure the four wire formats separately at experimental parameters.
 \end{abstract}
 
 \section{Introduction}
-Consider a ProtogaLattice fold~\cite{pgl} that combines four fresh witnesses
-with an accumulator for a degree-four relation. The verifier needs a
-correction to the accumulated constraint value. With one variable per
-fresh witness, $\YY=(Y_0,Y_1,Y_2,Y_3)$, the quotient polynomials $K_{rs}$ enter the correction as
+In the relaxed folding step of ProtogaLattice~\cite[Fig.~2]{pgl}, the
+prover sends polynomials $K_{rs}$ before the verifier chooses a point
+$\yy$. The verifier uses their values in one correction
 \[
- P_Q(\YY)=\sum_{s=0}^{3}\sum_{r=0}^{s}Y_r(1-Y_s)K_{rs}(\YY).
+ P_Q(\YY)=\sum_{0\le r\le s<k} Z_{rs}(\YY)K_{rs}(\YY),
+ \qquad Z_{rs}(\YY)=Y_r(1-Y_s).
 \]
-For $s=0,1,2,3$ there are $s+1$ choices of $r$, giving $1+2+3+4=10$ quotients.
+The prover cannot simply wait for $\yy$ and send an arbitrary correction.
+It could then cancel the residual of an invalid fold. The question is
+how much the prover needs to send to fix $P_Q$ in advance.
 
-Division by the quadratic Gr\"obner basis of
-ProtogaLattice~\cite[Proposition~2]{pgl} gives $\deg K_{rs}\le d-2$
-(Section~\ref{sec:recover-quotients}). Here $d=4$. In terms of the exponent vector
-$\boldsymbol\alpha=(\alpha_0,\ldots,\alpha_3)$ we have
+Section~\ref{sec:support} shows how a fixed division rule determines
+which quotient coefficients can be nonzero. We count these positions
+exactly. The prover can send their values in a public order without
+sending any indices. For long lists, a commitment can reduce
+communication. Section~\ref{sec:projection} shows how the prover commits
+to the digits of the coefficients before learning $\yy$ and how the
+verifier checks the correction $P_Q(\yy)$ in the existing range proof.
+
+Sections~\ref{sec:relations} and~\ref{sec:fold} define the accumulators
+and describe both message formats, including the sparse bootstrap.
+Section~\ref{sec:extract} analyzes security for one public-coin cycle.
+Section~\ref{sec:cost} determines when a commitment saves communication.
+Section~\ref{sec:prover} shows how to construct the quotients directly
+from affine witness expressions without interpolation.
+Section~\ref{sec:measure} compares proof sizes, running times and peak
+memory across the four formats.
+
+\paragraph{Prior work and scope.}
+ProtoGalaxy~\cite{pg} uses a quotient to combine instances. Accordion
+uses a univariate quotient in its batch prover~\cite{accordion}.
+ProtogaLattice~\cite[Prop.~2 and App.~D.4]{pgl} gives the generators
+$Z_{rs}$, describes the minimum-index remainder of a monomial and
+allows quotient representatives modulo syzygies. Its revised cycle
+batches the range proofs for folding and bootstrapping~\cite[Fig.~5]{pgl}.
+We use these facts and specify a particular representative, its encoding
+and the deferred check. The dense count below is a cost model for
+transmitting every coefficient allowed by the degree bound. It is
+not a lower bound on that protocol. We make no priority claim.
+
+\subsection{Maximum number of nonzero quotient coefficients}
+\label{sec:support}
+Let $\YY=(Y_0,\ldots,Y_{k-1})$, $d\ge2$ and $D=d-2$.
+For any term of degree at least two in the polynomial to be reduced,
+take the smallest and largest indices $r,s$ in its multiset of variables.
+Remove one occurrence of each, including two copies when $r=s$. Write
+the term as $cY_rY_s M$. Use
+\begin{equation}\label{eq:division}
+ cY_rY_sM=cY_rM-cMZ_{rs}.
+\end{equation}
+Add $-cM$ to $K_{rs}$ and repeat on $cY_rM$ until only an affine
+remainder is left. Section~\ref{sec:prover} describes how to generate the terms.
+
+\begin{samepage}
+\begin{lemma}[Interval support and exact count]\label{lem:support}
+For this reduction over $R_q$, each $K_{rs}$ belongs to
+$R_q[Y_r,\ldots,Y_s]$ and has degree at most $D$. The set of possible
+positions across all inputs of degree at most $d$ is
 \[
- K_{rs}(\YY)=\sum_{|\boldsymbol\alpha|\le 2} A_{r,s,\boldsymbol\alpha}
- \prod_{i=0}^{3}Y_i^{\alpha_i},
- \qquad |\boldsymbol\alpha|=\alpha_0+\alpha_1+\alpha_2+\alpha_3.
+ \mathcal I=\{(r,s,a):0\le r\le s<k,\ a\in\mathbb N_0^k,\ |a|\le D,
+                    \ \operatorname{supp}(a)\subseteq[r,s]\}.
 \]
-For $K_{rs}\ne0$, its total degree is the largest $|\boldsymbol\alpha|$
-with $A_{r,s,\boldsymbol\alpha}\ne0$. Since $|\boldsymbol\alpha|\le 4-2=2$,
-we count only constants, linear terms, squares and mixed products,
+Its cardinality is the maximum number of nonzero coefficients across all quotients,
 \[
- \underbrace{1}_{\text{constant}}+\underbrace{4}_{Y_i}
- +\underbrace{4}_{Y_i^2}+\underbrace{\binom{4}{2}}_{Y_iY_j,\ i<j}
- =15 \quad\text{coefficients per quotient}.
+ M_{\rm sparse}=\sum_{0\le r\le s<k}\binom{d+s-r-1}{s-r+1}
+ =\sum_{j=2}^d\binom{k+j-1}{j}=\binom{k+d}{d}-k-1.
 \]
-The prover thus sends $10\cdot15=150$ ring elements. The verifier then
-samples a point $\yy$ and uses just one ring element, $t_Q=P_Q(\yy)$,
-to update the accumulator.
+\end{lemma}
+\end{samepage}
+\begin{proof}
+At every step all remaining factors of $M$ lie between the selected
+endpoints. Its degree is at most $d-2$. The residual term has one
+less factor, so the same argument applies at every subsequent step.
+Adding contributions cannot introduce any further positions.
 
-Why send the coefficients at all? If the prover could wait for $\yy$
-and choose $t_Q$ freely, it could correct the accumulated value even for
-invalid inputs. Sending the coefficients first fixes $P_Q$ before the
-verifier chooses where to test it.
+For an interval of length $v=s-r+1$, counting exponent vectors of sum
+at most $D$ gives $\binom{D+v}{v}$. Conversely, append $Y_rY_s$ to
+$\YY^a$ for any $(r,s,a)\in\mathcal I$. Removing the two extreme
+occurrences recovers the original position, even for a repeated endpoint.
+This bijection counts the monomials of degrees two through $d$.
+Counting by degree or excluding the constant and linear terms gives
+both equalities.
 
-We replace the coefficient list with a single commitment to the table
-$\mathbf A$ of all 150 coefficients. Since the entries need not be short,
-we write $A_i=\sum_j 3^j Q_{i,j}$ in balanced ternary for each index
-$i=(r,s,\boldsymbol\alpha)$. The prover sends the Ajtai commitment
-$C_Q=\Ah Q$ to the digit table $Q$. Once the verifier samples $\yy$,
-the prover claims $t_Q=P_Q(\yy)$. Expanding the coefficients in $P_Q$
-gives the inner product
+All positions can be nonzero at once. Reduce
+$\sum_{(r,s,a)\in\mathcal I} Z_{rs}\YY^a$. In each summand, reducing
+$-Y_rY_s\YY^a$ cancels $Y_r\YY^a$ and adds $\YY^a$ to $K_{rs}$.
+Thus every admissible coefficient is one.
+\end{proof}
+
+The support depends on the division rule. For example, reducing
+$Y_0Y_1Y_2$ first at $(0,1)$ puts $-Y_2$ in $K_{01}$, outside the
+interval. Choosing $(0,2)$ first puts $-Y_1$ in $K_{02}$. Both yield
+the same remainder. For the specified rule, the affine remainder and
+supported quotient vector are unique. Indeed, the highest-degree
+monomials of $Z_{rs}\YY^a$ are distinct by the bijection and have
+coefficient $-1$. Comparing the highest degree in a difference and
+descending proves uniqueness even over a ring with zero divisors.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Possible positions for $k=4,d=4$. The dense representation
+allocates all monomials of degree at most two in four variables.}
+\label{tab:interval}
+\begin{tabular}{llll}
+\toprule
+Quotient & Admissible variables & Dense & Sparse\\\midrule
+$K_{00}$ & $Y_0$ & 15 & 3\\
+$K_{01}$ & $Y_0,Y_1$ & 15 & 6\\
+$K_{02}$ & $Y_0,Y_1,Y_2$ & 15 & 10\\
+$K_{03}$ & $Y_0,Y_1,Y_2,Y_3$ & 15 & 15\\
+$K_{11}$ & $Y_1$ & 15 & 3\\
+$K_{12}$ & $Y_1,Y_2$ & 15 & 6\\
+$K_{13}$ & $Y_1,Y_2,Y_3$ & 15 & 10\\
+$K_{22}$ & $Y_2$ & 15 & 3\\
+$K_{23}$ & $Y_2,Y_3$ & 15 & 6\\
+$K_{33}$ & $Y_3$ & 15 & 3\\\midrule
+Total & & 150 & 65\\\bottomrule
+\end{tabular}
+\end{table}
+
+For four fresh witnesses and degree four, the rule eliminates 85 of
+150 positions (Table~\ref{tab:interval}). The explicit prover sends the
+65 remaining ring elements in lexicographic order of $(r,s,a_0,\ldots,a_{k-1})$.
+A coefficient that happens to vanish still occupies its position. No
+bitmap, indices or witness-dependent choice of length are needed.
+
+\subsection{A single commitment to the quotient coefficients}
+\label{sec:projection}
+The prover can replace the explicit list with one commitment.
+Write $A_i$ for the coefficient at $i=(r,s,a)\in\mathcal I$.
+Expand each centered scalar coefficient in $J=\lceil\log_3 q\rceil$
+balanced ternary digits. This gives ring elements $Q_{i,j}$ with
+ternary coefficients and $A_i=\sum_{j=0}^{J-1}3^jQ_{i,j}$. The prover
+sends an Ajtai commitment $C_Q=\Ah Q$ before the verifier samples
+$\yy$. It then sends one ring element $t_Q$. The check is
 \[
- t_Q\stackrel{?}{=}\sum_{i,j} Q_{i,j} W_{\yy}[i,j],
- \qquad W_{\yy}[i,j]=3^j y_r(1-y_s)\prod_{h=0}^3 y_h^{\alpha_h}.
+ t_Q\stackrel{?}{=}\sum_{i\in\mathcal I}\sum_{j=0}^{J-1} Q_{i,j}W_{\yy}[i,j],
+ \qquad W_{\yy}[i,j]=3^j y_r(1-y_s)\prod_{h=0}^{k-1}y_h^{a_h}.
 \]
 In $\mathbb F_q[X]/(X^N+1)$ this amounts to $N$ coefficient equalities. Once the prover has sent $t_Q$, the verifier samples
 $\theta$ uniformly from $\EE^N$, where $\EE=\mathbb F_{q^u}$, and takes
@@ -179,7 +276,11 @@ The bracketed polynomial takes $O(N)$ field operations to form. How
 can we evaluate $\widetilde W_{\yy}(r_1)$ without visiting all
 $\binom{k+D}{k}$ monomials of degree at most $D=d-2$ in $k$ variables?
 
-\paragraph{Evaluating the monomial weights by binary addition.}
+\paragraph{Dense reference layout.}
+We first describe the original regular grid, which includes the entire
+degree simplex for every pair. Section~\ref{sec:weights} gives the
+interval mask and the compact evaluator for the sparse support.
+
 The pair indices, exponents, digit index and padding use disjoint
 blocks of $r_1$, so we can evaluate their weights separately and
 multiply the results. Let $\xi_{i,b}$ be the coordinate for bit $b$ of
@@ -201,7 +302,7 @@ the offset $B_{\rm off}=2^L-1-D$ as well. Then
  \quad\Longleftrightarrow\quad
  \text{the final carry is zero}.
 \]
-In our example $D=2$, so $L=2$ and $B_{\rm off}=1$. Consider two
+In the four-witness degree-four example $D=2$, so $L=2$ and $B_{\rm off}=1$. Consider two
 monomials whose exponents are all zero or one. The low column includes
 the offset, and the high column receives only the carry from the low column.
 \[
@@ -265,9 +366,9 @@ the opening into the next iteration.
 
 The commitment costs $\kappa$ base-ring elements, the correction costs one
 and the two evaluations cost $2u$, where $u$ is the extension degree.
-For $\kappa=54$ and $u=2$ this comes to 59 elements. For a quadratic relation, on the other hand, the ten
+For $\kappa=54$ and $u=2$ this comes to 59 elements. For a quadratic relation at $k=4$, the ten
 quotients are constants and cost only ten elements to send directly.
-We leave the two-digit bootstrap unchanged throughout. Section~\ref{sec:cost} gives the comparison
+We send the bootstrap quotients explicitly using the same interval rule. Section~\ref{sec:cost} gives the comparison
 for general degree and arity, including the space needed for the digits.
 
 \section{Accumulator Relations}
@@ -307,7 +408,7 @@ Here $r_0\in\EE^p$, $v_0\in R_{\EE}$ and a tilde denotes multilinear
 extension. Initially $U=0$ and $r_0=0$. Each fresh pair $P_j$, for
 $1\le j\le k$, satisfies $Aw_j=C_j$, $f(P_j)=0$ and $\norm{w_j}\le1$.
 
-\section{Folding with a Committed Quotient}
+\section{The Fold and Its Two Message Formats}
 \label{sec:fold}
 Figure~\ref{fig:cycle} follows the order of the three protocols in
 ProtogaLattice~\cite[Figs.~2, 3 and 5]{pgl}. The commitment $C_Q$ and the
@@ -371,11 +472,23 @@ vanishes at these points as well. For an honest fold we have
  H(\YY)=\Phi_{\beta'}\!\left(\sum_{j=0}^k L_j(\YY)P_j\right)
  =Y_0 F(\alpha)+\sum_{0\le r\le s<k}Z_{rs}(\YY)K_{rs}(\YY).
 \end{equation}
-The quotients $K_{rs}$ have total degree at most $D=d-2$.
+The quotients $K_{rs}$ have total degree at most $D=d-2$ and the
+interval support of Lemma~\ref{lem:support}.
 Section~\ref{sec:prover} constructs them by reducing one monomial at a time.
 
-\subsection{Commitment and Correction}
-Write $K_{rs}=\sum_{|a|\le D} \mathbf A[r,s,a]\YY^a$, where
+\subsection{Explicit or Committed Correction}
+Fix the mode, layout, bootstrap representation, key and domain as
+public parameters of the instance. The explicit variant sends the list
+before $\yy$ and the verifier evaluates $P_Q(\yy)$ locally. For the
+sparse list the verifier fills all excluded positions with zero. The
+dense reference checks that those positions are zero. Both parsers
+require the public length and canonical ring encodings. Use the result
+as $t_Q$ below. In this variant omit $C_Q$, the transmitted $t_Q$,
+$\theta$, both tests involving $Q$, and $Q$ itself from the side update
+and its endpoint messages. The sumcheck target becomes zero.
+
+\paragraph{Committed variant.}
+Write $K_{rs}=\sum_{a:(r,s,a)\in\mathcal I} \mathbf A[r,s,a]\YY^a$, where
 $|a|=\sum_i a_i$ and $\YY^a=\prod_iY_i^{a_i}$. Expanding each centered
 coefficient of each ring element in balanced ternary gives a table $Q$
 with $J=\lceil\log_3 q\rceil$ digits per entry of $\mathbf A$ and
@@ -383,6 +496,10 @@ with $J=\lceil\log_3 q\rceil$ digits per entry of $\mathbf A$ and
  \mathbf A[r,s,a]=\sum_{j=0}^{J-1}3^j Q[r,s,a,j],\qquad
  \norm{Q}\le1,\qquad C_Q=\Ah Q.
 \]
+The compact encoding represents every slot of $\mathcal I$,
+including zeros. For the dense committed reference only, replace
+$\mathcal I$ by the full degree simplex for each pair. The honest
+prover zero-fills unused entries in either layout.
 The prover sends $C_Q$ before the verifier samples $\yy\in\CC^k$.
 The weight at each valid address is
 $W_{\yy}[r,s,a,j]=3^j Z_{rs}(\yy)\yy^a$. All unused addresses have
@@ -406,8 +523,13 @@ and to the constraint value.
 
 Consequently the verifier can infer the claims about $a_0$ from those
 about $a_1$. The prover sends $C_b=Aa_1$, $e_b=\Phi_{\beta'}(0,a_1)$
-and the coefficients of all three bootstrap quotients of degree at most
-$D$. Writing $P_B=\sum_{r\le s<2} Z_{rs}K^B_{rs}$, the verifier obtains
+and the admissible coefficients of all three bootstrap quotients.
+The same reduction applies with two variables because the last point
+is zero and the path is affine. The sparse bootstrap sends
+$C_B=\binom{d+2}{2}-3$ elements in place of $3\binom{d}{2}$.
+At degree five the counts are 18 and 30, respectively. The twelve
+saved elements are separate from the main-fold savings. Both evaluations
+use the same list fixed before $z$. Writing $P_B=\sum_{r\le s<2} Z_{rs}K^B_{rs}$, the verifier obtains
 $C_a=C_*-bC_b$ and $e_a=e_*-be_b-P_B(D_b)$. It then samples a fresh
 $z\in\CC^2$ and keeps $\beta'$ together with
 \[
@@ -443,7 +565,7 @@ $D_a,Q,w_j$, respectively. Let $h'$ consist of the high $\log_2(\mh/m)$
 bits of $i$, which select a limb, and let $x'$ contain the remaining
 bits of $x$, including $c$.
 
-For $Q$, the position $i$ includes the digit index, so $q_D=\widetilde z$ in the notation of \hyperlink{section.1}{Section~1}. Once the commitments
+For $Q$, the position $i$ includes the digit index, so $q_D=\widetilde z$ in the notation of Section~\ref{sec:projection}. Once the commitments
 and $t_Q$ are fixed, the verifier samples $\theta\in\EE^N$, $\tau\in\EE^s$
 and one field multiplier per test, all independently and uniformly.
 Write $H_\theta(c,i)=L_\theta(X^c W_{\yy}[i])$, let $\tau'$ be the
@@ -503,10 +625,11 @@ gives the scalar evaluation of each table from its ring evaluation,
 \[
  v_V(c,i)=\sum_{j=0}^{N-1}\chi_j(c)\cf_j(\widetilde V(i)).
 \]
-For $\widetilde H_\theta(c,i)$ we use the formula in \hyperlink{section.1}{Section~1}.
+For $\widetilde H_\theta(c,i)$ we use the formula in Section~\ref{sec:projection}.
 Multiplication in $R_{\EE}$ reduces powers modulo $X^N+1$, giving
 the correct sign to terms that wrap around.
 
+\paragraph{Regular layout.}
 Let $h=\lceil\log_2 k\rceil$, $L=\lceil\log_2(D+1)\rceil$ and $j_*=\lceil\log_2 J\rceil$.
 We allocate $h$ bits to each pair index, $L$ to each exponent and $j_*$
 to the digit index, with the least significant bit first in each block.
@@ -533,11 +656,78 @@ After generating the two binary bases by successive splits, the verifier
 maintains the inner sum as it runs through $s=0,\ldots,k-1$.
 
 The verifier evaluates $M_{\yy}(\xi)$ by the carry recurrence of
-\hyperlink{section.1}{Section~1}, taking $M_{\yy}=1$ when $D=0$.
+Section~\ref{sec:projection}, taking $M_{\yy}=1$ when $D=0$.
+
+\paragraph{Sparse weights on the regular grid.}
+The product $P_{\yy}M_{\yy}$ gives the dense reference weight. Masking
+out-of-interval exponents couples the pair and exponent blocks. A
+verifier can instead sum over the $\binom{k+1}{2}$ pairs. For each
+$[r,s]$, run the same carry recurrence on its $v=s-r+1$ variables,
+obtaining $M_{[r,s]}$. Replace the pair and exponent product by
+\[
+ \sum_{r\le s}\chi_r(a)\chi_s(b')Z_{rs}(\yy)M_{[r,s]}(\xi)
+          \prod_{i\notin[r,s]}\prod_{b=0}^{L-1}(1-\xi_{i,b}).
+\]
+The last product forces excluded exponents to zero at Boolean addresses.
+All factors of each summand use disjoint coordinates, which proves
+correctness also at non-Boolean points. Reusing scratch space and
+forming outside products by prefix and suffix products costs
+$O(k^2+\sum_{r\le s}v^2L)=O(k^2+k^4L)$ ring operations and $O(k)$
+scratch ring elements, plus the common projection, digit and padding
+costs. This variant keeps the original domain. We analyze it as an
+alternative and implement the following encoding instead.
+
+\paragraph{A compact encoding of sorted indices.}
+\label{sec:word}
+For $(r,s,a)\in\mathcal I$, list the variables of $Y_rY_s\YY^a$
+as $i_0\le\cdots\le i_{n-1}$ with multiplicity, $2\le n\le d$.
+Use a word of $B_w=k+d-1$ bits, numbered from zero, setting exactly
+the bits $i_t+t$. These positions are strictly increasing and at most
+$k+d-2$. Conversely, subtract $t$ from the position of the $t$-th one
+(counting from zero). Accept precisely when the number of ones is in
+$[2,d]$ and all decoded indices lie in $[0,k-1]$. This recovers a
+sorted multiset, and Lemma~\ref{lem:support} recovers the slot.
+For example, $Y_0Y_2^2Y_3$ sets bits $0,3,4,6$ and selects
+the $Y_2^2$ coefficient of $K_{03}$. Invalid words have weight zero.
+The low $j_*$ digit bits and unused high bits have the same factors as
+before. For $d=2$ we simply retain the regular pair block, since all
+pairs already have constant quotients.
+
+\paragraph{Evaluating the word at a multilinear point.}
+Let $x_b$ denote the coordinate of bit $b$. After a prefix, let $U_j$
+sum the multilinear basis weights of legal prefixes with $j$ ones,
+each multiplied by the product of $y_i$ for all decoded indices.
+Let $V_j$ use the same product with its last factor $y_i$ replaced by
+$1-y_i$. Initialize $U_0=1$ and all other states to zero. At bit $b$,
+for $0\le j\le d$, first set
+\[
+ U'_j=(1-x_b)U_j,\qquad V'_j=(1-x_b)V_j.
+\]
+For every $j<d$ with $0\le i=b-j<k$, also add
+\[
+ U'_{j+1}\mathrel{\gets}\,U'_{j+1}+ x_b U_j y_i,\qquad
+ V'_{j+1}\mathrel{\gets}\,V'_{j+1}+ x_b U_j(1-y_i).
+\]
+The zero transition preserves the prefix product. Appending a one
+makes the new index the last one, so both additions use the old
+$U_j$. Induction gives the two invariants. The final sum
+$\sum_{j=2}^d V_j$ assigns each valid word the factor
+$y_r(1-y_s)\yy^a$ with its multilinear basis weight. Multiplying by
+the digit and padding factors and applying the coefficient projection
+gives $\widetilde H_\theta$. No division by $y_i$ or $1-y_i$ is needed.
+
+The recurrence uses $O(d(k+d))$ operations in $R_{\EE}$ and $O(d)$
+scratch ring elements. This includes word processing only. As for
+the regular layout, the remaining factors cost $O(N+J+p)$ field
+operations and one ring multiplication, with $O(N+J+p)$ scalar
+storage. For fixed $d$, the word length is at most $p$ whenever it
+fits, so the word computation is linear in $p$ or better. The code
+is compact for the evaluated degrees, but is not a minimum-length
+ranking. With large $d$ and small $k$, $2h+kL$ can be shorter.
 
 \section{Security Analysis}
 \label{sec:extract}
-We prove soundness by following the protocol in reverse order. Starting with an opening of the final
+The proof below treats the committed variant. We prove soundness by following the protocol in reverse order. Starting with an opening of the final
 side accumulator, we recover the table $Q$ and show that it determines
 a polynomial fixed before $\yy$ was sampled. Only then can we use the
 fold identity to recover the input relations.
@@ -572,6 +762,9 @@ the full cost of the bounded rewinds.
 Under the stated Module-SIS assumption and norm conditions, an extractor
 with classical reset access to a prover supplying valid output witnesses
 recovers the input openings and fresh witnesses in one public-coin cycle.
+The recovered side opening has the reverse bound
+$B_{\rm out}+\Delta_{\RP}$ of Section~\ref{sec:norm}, which can exceed
+the forward input bound. Assume $B_*$ covers both directions.
 The committed digits fix a correction of degree at most $d$ before $\yy$.
 For a limit of $R$ retries per coordinate, the loss in acceptance probability is at most
 \begin{equation}\label{eq:loss}
@@ -650,6 +843,14 @@ sumcheck challenges. In particular the polynomial
 has degree at most $D+2=d$ and is fixed before $\yy$. This is all
 we need from the quotient commitment. Different choices of quotient
 representatives that give the same correction polynomial are immaterial.
+For the compact code the sum includes only valid words and digits.
+An extracted table can have arbitrary ternary padding. Zero public
+weights make those entries irrelevant to the polynomial, while the
+ternary test still bounds their contribution to the side norm. We
+do not infer that unused committed slots are zero or that the digit
+representation of a residue is unique. The dense reference may even
+authenticate a full degree-bounded representative. The proof uses only
+the degree, the factors $Z_{rs}$ and the timing of the commitment.
 
 The extractor forks all $k+4$ side multipliers from the same reference
 execution. One further fork, described in Section~\ref{sec:bounds},
@@ -659,7 +860,7 @@ checks the recovered relations before returning the witnesses.
 
 \subsection{Sumcheck Soundness and Norm Bounds}
 \label{sec:norm}
-By the projection identity in \hyperlink{section.1}{Section~1}, the last row of~\eqref{eq:tests}
+By the projection identity in Section~\ref{sec:projection}, the last row of~\eqref{eq:tests}
 sums to $L_\theta(P_Q(\yy))$. The difference $P_Q(\yy)-t_Q$ is fixed
 before $\theta$. If it is nonzero, fix all coordinates of $\theta$
 except one corresponding to a nonzero coefficient of the difference.
@@ -765,91 +966,154 @@ without a fork is at most $1/|\CC|+1/(R+1)$. Summing over $k+5$ forks, $k+6$
 prefix comparisons and two direct collision tests gives the bound in~\eqref{eq:loss}.
 \end{proof}
 
+\paragraph{Explicit lists and the hybrid rule.}
+In the explicit case the parser fixes all coefficients before $\yy$.
+The verifier computes $t_Q$, so the polynomial identity test of
+Section~\ref{sec:bounds} applies directly. Remove one side fork, the
+prefix comparison for $Q$ and the projection test. The displayed loss
+remains a conservative bound and the side increment drops to
+$T(1+\gamma+\gamma'+k)$. The sparse bootstrap parser only restricts
+the degree-bounded polynomial fixed before $z$. Evaluation at $D_b$
+and the test in $z$ are unchanged. A deterministic public choice made
+at setup invokes the argument for the selected mode only. Allowing a
+prover to switch modes after a challenge is outside this argument.
+
 Theorem~\ref{thm:extraction} concerns one public-coin cycle. Polynomial
 extraction time at arbitrary depth and security after Fiat--Shamir
 remain outside its scope.
 
-\section{Communication and Verifier Complexity}
+\section{Communication and Computation}
 \label{sec:cost}
-For each of the $\binom{k+1}{2}$ pairs $(r,s)$ the explicit protocol
-sends $\binom{k+D}{k}$ coefficients. To compare this cost with that of
-the committed version, we hold $k,d,\kappa,u$ and the range-proof domain
-fixed. Table~\ref{tab:messages} counts the messages that replace the
-coefficient list, in units of one element of $\RR$.
+\subsection{Which quotient message is shorter?}
+We count only messages that change with the main quotient format.
+One unit is a base-ring element. Hold the commitment rank $\kappa$,
+extension degree $u$, domain, bootstrap format and final encoding fixed.
+The dense reference allocates all monomials of total degree at most
+$D$ for each pair. The sparse list uses Lemma~\ref{lem:support}.
+Both committed formats send one commitment, one correction and two
+extension-ring evaluations of $Q$. Thus
+\[
+ C_{\rm dense}=\binom{k+1}{2}\binom{k+d-2}{k},\qquad
+ C_{\rm sparse}=\binom{k+d}{d}-k-1,\qquad
+ C_{\rm committed}=\kappa+1+2u .
+\]
+The line polynomial and $\widetilde U(r_1)$ are common messages.
+When the digit table fits, the extra tests change neither the number of
+sumcheck rounds nor the individual degree. Under these conditions a
+commitment improves on the sparse list exactly when
+\[
+ \binom{k+d}{d}-k-1>\kappa+1+2u .
+\]
+The saving in bits per cycle at fixed width is the difference in counts
+times $N\lceil\log_2q\rceil$ before byte alignment. Divide by $k$ for
+the saving per fresh witness.
 
 \begin{table}[htbp]
 \centering\small
-\caption{Additional prover messages per cycle for a committed quotient.}\label{tab:messages}
-\begin{tabular}{@{}lr@{}}
+\caption{Main quotient messages in base-ring elements at illustrative
+$\kappa=54,u=2$. The last column is $100(1-C_{\rm committed}/C_{\rm sparse})$.
+Negative entries favor explicit transmission.}
+\label{tab:degree}
+\begin{tabular}{rrrrrr}
 \toprule
-Message & Base-ring elements\\\midrule
-One commitment $C_Q$ under the existing key & $\kappa$\\
-One correction $t_Q$ & $1$\\
-Two ring evaluations of $Q$ at $r_0,r_1$ over $\EE$ & $2u$\\\midrule
-Total per cycle & $\kappa+1+2u$\\\bottomrule
+$k$ & $d$ & Dense & Sparse & Committed & Saving vs. sparse\\\midrule
+3&4&60&31&59&$-90.3\%$\\
+3&5&120&52&59&$-13.5\%$\\
+3&6&210&80&59&$26.3\%$\\\midrule
+4&2&10&10&59&$-490.0\%$\\
+4&3&50&30&59&$-96.7\%$\\
+4&4&150&65&59&$9.2\%$\\
+4&5&350&121&59&$51.2\%$\\
+4&6&700&205&59&$71.2\%$\\\bottomrule
 \end{tabular}
 \end{table}
 
-Including $Q$ in the sumcheck changes neither its degree nor its number
-of variables under these assumptions. The line polynomial and the
-evaluation $\widetilde U(r_1)$ are already part of the range proof,
-and both versions send the same bootstrap quotients. Subtracting the
-cost in Table~\ref{tab:messages} gives a saving per cycle of
-\begin{equation}\label{eq:saving}
- S=\frac{k(k+1)}{2}\binom{k+d-2}{k}-(\kappa+1+2u).
-\end{equation}
-In our degree-four example we save 91 ring elements per cycle. In
-general this amounts to $S/k$ elements per fresh witness. With fixed-width
-coefficients the saving per cycle is $SN\lceil\log_2 q\rceil$ bits before
-byte alignment.
+\paragraph{The December 11, 2026 comparison.}
+For $k=3,d=5$, Table~3 of ProtogaLattice~\cite{pgl} uses $\kappa=54$,
+$u=2$ and a 74-bit prime. Six polynomials with 20 positions each give
+120 dense elements. Sending 52 admissible entries saves 68 elements
+($56.7\%$). Committing costs 59, saving 61 ($50.8\%$) against the
+same dense estimate. The sparse list saves seven more elements and
+needs no deferred opening. These are calculated message counts,
+not reductions in the entire proof or measurements at that security level.
 
-\subsection{Domain Capacity}
-The qualification about the range-proof domain matters because the
-digit table can be much larger than the coefficient list. The regular
-address layout of Section~\ref{sec:weights} allocates space even to
-pairs with $r>s$ and exponent vectors of total degree greater than $D$.
-The table therefore takes $M_Q=2^{2h+kL+j_*}$ slots. The witness limbs
-alone require a power-of-two length of
-$m\,2^{\lceil\log_2(t_\gamma+t_{\gamma'})\rceil}$. Since we commit to
-the two tables separately under the same key, they fit precisely when
+\paragraph{Checking the rank assumption.}
+The published table stops at $k=3$. A direct check rules out extrapolating
+its parameter set unchanged. Corollary~2 of~\cite{pgl} includes the term
+$2(2T)^k\gamma_{\rm ext}=2(2k+1)(2T)^{2k}\gamma'$ in its MSIS bound.
+With $T=48$, $b=6912$, $\gamma=3T(b-1)$ and
+$\gamma'\ge T\gamma+(2k-1)T+1$, the base-two logarithm of this term
+is at least $68.82$ for $k=3$ and $82.35$ for $k=4$.
+The latter exceeds the bit length of the 74-bit modulus, irrespective
+of the rank. That corollary therefore cannot justify the same parameters
+at arity four. Our one-cycle reduction uses a different bound
+(Section~\ref{sec:extract}). Its use requires a separate assessment
+of the key dimension, modulus, norm and depth. We do not certify rank
+54 for a new parameter set or claim 128-bit security for these examples.
+
+\paragraph{Public choice of format.}
+First discard variants that fail the required security, capacity or
+depth checks. For a common domain and two eligible formats choose
+$C_{\rm hybrid}=\min\{C_{\rm sparse},C_{\rm committed}\}$, breaking ties
+in favor of the list. Fix this choice in the public parameters before
+seeing the witnesses. A compact commitment need not be preferable when
+it increases the domain. The experimental selector requires that it fit
+the original witness domain. It does not check cryptographic security.
+
+\subsection{Domain capacity and work}
+Let $M_W=m\,2^{\lceil\log_2(t_\gamma+t_{\gamma'})\rceil}$ be the
+witness-limb capacity. In ring slots the regular and compact digit
+tables require
 \[
- \mh\ \ge\ \max\!\left\{
- m\,2^{\lceil\log_2(t_\gamma+t_{\gamma'})\rceil},\,M_Q\right\}.
+ M_{\rm reg}=2^{2h+kL+j_*},\qquad
+ M_{\rm word}=2^{k+d-1+j_*}\quad(d>2).
 \]
-If fitting $Q$ requires increasing the key length by a factor $2^a$,
-the sumcheck gains $a$ rounds and the line polynomial gains $a$
-coefficients. In that case the comparison must also account for these
-messages and any changes to the key rank and soundness bounds.
+For $d=2$ both use $2^{2h+j_*}$. Set $\mh=M_W$ for explicit transmission
+and $\mh=\max(M_W,M_Q)$ for the chosen digit layout $M_Q$.
+The tables are separately committed under the same key. For $k=d=4$
+and $J=47$, the regular layout takes 262,144 slots, the word layout
+8,192 and the logical sparse digits $65\cdot47=3,055$. For $k=3,d=5$
+the two capacities are 65,536 and 8,192, both below the $2^{26}$
+witness domain of the smaller benchmark in~\cite[Tables~2--3]{pgl}.
+An increase by $a$ address bits adds $a$ sumcheck rounds and $a$
+line coefficients. Recompute the key dimensions, norm bounds, proof
+cost and terminal opening in that case.
 
-Table~\ref{tab:degree} illustrates the tradeoff for a 74-bit prime
-($J=47$, $j_*=6$) and $\mh\ge2^{22}$, assuming the witness limbs already
-fit. At degree three, sending the coefficients still costs nine fewer
-elements. At degree four, the explicit list triples in size while the
-cost of the commitment and the opening stays fixed. The percentages
-refer only to the messages that change.
+\paragraph{Prover and verifier costs.}
+Write $M$ for the number of logical positions in the chosen list.
+After direct construction, explicit transmission needs $M$ ring writes.
+Given the public slot list, a power table and the correction dot product
+take $O(kd+kM)$ ring operations and $O(kd+M)$ ring storage.
+The reference setup stores the exponent vectors in $O(kM)$ integers.
+A committed prover also decomposes at most $M$ entries in
+$O(NJM)$ scalar work and commits in at most $O(\kappa JM)$ ring
+products when skipping padded zeros. Its projected table costs
+$O(M(N^2+JN)+NM_Q)$ field work including initialization with schoolbook
+convolution. The verifier uses the public recurrences in
+Section~\ref{sec:weights} instead of reading that table.
 
-\par\medskip\noindent\begin{minipage}{\linewidth}
-\centering\small
-\captionsetup{type=table}
-\caption{Quotient communication in base-ring elements for $k=4$, $\kappa=54$ and $u=2$.}\label{tab:degree}
-\begin{tabular}{@{}rrrrrr@{}}
-\toprule
-$d$ & $L$ & Digit slots $M_Q$ & Explicit & Committed & Saving\\\midrule
-2&0&1,024&10&59&$-490.0\%$\\
-3&1&16,384&50&59&$-18.0\%$\\
-4&2&262,144&150&59&$60.7\%$\\
-5&2&262,144&350&59&$83.1\%$\\
-6&3&4,194,304&700&59&$91.6\%$\\\bottomrule
-\end{tabular}
-\end{minipage}\par
+The batched sumcheck scans geometrically shrinking arrays, using
+$O((k+1)N\mh)$ field operations and scalar storage. The reference line
+routine evaluates $p+1$ points and interpolates, taking
+$O(N(p+1)\mh+Np^2)$ field work. The shared key occupies
+$\kappa\mh$ ring elements. These costs exclude constructing the
+relation polynomial. The implementation skips some zero arithmetic
+already. Reducing the logical count alone need not shrink the padded
+arrays or give a proportional speedup.
 
-The verifier needs only $O(k)$ scratch space for the carry computation
-in \hyperlink{section.1}{Section~1}. It stores the current and next carry weights and the
-coefficients of one column polynomial at a time. The prover must
-construct and commit to the quotient digits and evaluate two additional
-sumcheck terms.
+\paragraph{Online verification.}
+For the Rust relation with no public witness coordinates, add the
+bootstrap evaluations, commitment updates, row perturbation and line
+checks to the main quotient cost above. They take
+$O(C_B+d+(k+1)\kappa+\ell+k+p)$ ring operations. The sumcheck
+interpolation, equality factors, reconstruction weights and scalar
+endpoint projections add $O(s+(t_\gamma+t_{\gamma'})p+(k+1)N)$ field
+operations. These bounds exclude hashing, setup and the terminal
+decision. The reference program shares a parameter object between
+prover and verifier. It materializes the key and public slot list at
+setup even when verification uses only the weight recurrence.
 
-\section{Prover Optimization: Direct Quotient Construction}
+\section{Direct Quotient Construction}
 \label{sec:prover}
 Our earlier implementation computed $H$ by evaluating the constraints
 on mixtures of the input traces and interpolating. For four fresh witnesses and a degree-six
@@ -886,24 +1150,31 @@ that difference first. If it vanishes, we can skip the product entirely.
 
 \subsection{Recovering the Quotients}
 \label{sec:recover-quotients}
-Once we have the coefficients of $H$, a simple reduction gives all the
-$K_{rs}$. We process monomials in descending total degree. In a term
-of degree at least two, let $r\le s$ be the two lowest variable indices
-present, counting multiplicity. Since $Z_{rs}=Y_r(1-Y_s)$, we have
-\[
- cY_rY_sM=cY_rM-cMZ_{rs}.
-\]
-We add $-cM$ to $K_{rs}$ and continue with $cY_rM$, whose degree is
-one lower. Every contribution to a quotient thus has degree at most
-$d-2$. When only an affine remainder is left, its values at the $k+1$
-Boolean points of Section~\ref{sec:bounds} agree with those of $H$,
-since each reduction preserves these values. Successive differences
-at these points determine all the linear coefficients. For an honest
-fold the remainder must therefore be $Y_0F(\alpha)$, as claimed
-in~\eqref{eq:fold}. For $k=4$ the ten quotients go into $\mathbf A$ for digit decomposition.
+Apply~\eqref{eq:division} to the smallest and largest indices of
+each monomial of degree at least two. By linearity we can reduce terms
+as soon as they are generated. For each term the minimum occurrence
+stays fixed while the largest remaining occurrence is removed at each
+step. Its final linear term is the original coefficient times the
+minimum variable. The affine remainder agrees with $H$ at each of
+the $k+1$ Boolean points of Section~\ref{sec:fold}, since all $Z_{rs}$
+vanish there. Successive differences determine its linear coefficients,
+so for valid inputs the remainder is $Y_0 F(\alpha)$. The bootstrap
+has the same argument with its three endpoint claims.
+
+For $n_t$ input products of degree at most $d$, let $S=\binom{k+d}{d}$.
+The generic Rust path maintains at most $S$ exponents in a product.
+Expanding one factor costs at most $(k+1)S$ ring products and additions.
+Reduction takes at most $d-1$ updates per resulting monomial.
+Thus $O(n_t d(k+1)S)$ ring operations suffice after forming row weights.
+Ordered maps add $O(k\log(S+1))$ integer work per lookup or insertion.
+The temporary maps and output use $O(S+M)$ ring entries and
+$O(k(S+M))$ exponent words, excluding input storage and the $2^\ell$ row weights. This worst-case
+bound does not assume that the witness causes cancellations.
 
 \subsection{Quotient Construction on SHA-256 Traces}
-We measured the cost of constructing the quotients on the 8,192-row
+The following historical measurements used the earlier division order
+and a dense padded table. They isolate coefficient construction and
+cannot measure the benefit of the new encoding. We measured the cost of constructing the quotients on the 8,192-row
 SHA-256 circuit from Accordion~\cite{accordion}. The folded relation
 has degree six. For each of five batches of 64 preimages we used the
 same witness traces and scalar field for both methods. Accordion
@@ -936,15 +1207,122 @@ clock before digit decomposition, commitments, the range proof and
 the side accumulator update. A full comparison of prover time would also
 have to include these costs.
 
+We repeated the equality check on a fresh batch with the extreme-index
+rule. Direct construction and interpolation agreed at all
+$16\cdot65{,}536$ padded positions. A separate 64-input run checked the
+aggregate correction at arity 64 and individual quotient evaluations at
+arity four. These checks are independent of the timings above.
+
+\section{Measurements of the Four Formats}
+\label{sec:measure}
+We measured the Rust implementation on an Apple M4 Max with macOS
+27.3 and Rust 1.91.1 in release mode. The ring has $N=16$,
+$q=3{,}221{,}225{,}473$, $J=20$, $\kappa=2$ and $u=2$.
+Thus the committed quotient costs seven base-ring elements here.
+This test uses small experimental parameters and discloses both final
+witnesses. It does not measure performance at the rank of
+Table~\ref{tab:degree}.
+
+\subsection{Three fresh witnesses}
+Each process runs one format and shape, with one warm-up and five
+timed repetitions of the same first fold. The two rows are
+$(w_i-w_1)(w_2-w_3)w_0^{d-2}$ for $i=0,4$. The fresh witnesses
+alternate which factor vanishes. Increasing $m$ pads the workload with
+additional ternary witness entries, leaving these two rows unchanged.
+All formats use the sparse bootstrap. The prover timer includes input
+commitment computation. Setup, independent statement preparation and
+the terminal decision are outside both timers. The verifier checks
+the step from public data. We check the final openings after every run.
+
+\begin{table}[htbp]
+\centering\small
+\caption{First fold with $k=3,d=5$. Times are medians. Peak resident
+memory covers the whole process, including setup and final checks.
+Slots count the padded range domain in ring elements.}
+\label{tab:formats}
+\begin{tabular}{rlrrrrr}
+\toprule
+$m$ & Format & Slots & Bytes & Prove (ms) & Verify ($\mu$s) & Peak (MiB)\\\midrule
+8 & Dense list & 256 & 12,416 & 0.769 & 63.2 & 2.55\\
+8 & Sparse list & 256 & 8,064 & 0.762 & 57.8 & 2.50\\
+8 & Regular commitment & 32,768 & 6,304 & 10.890 & 95.5 & 21.56\\
+8 & Compact commitment & 4,096 & 5,824 & 3.582 & 66.5 & 4.89\\\midrule
+1,024 & Dense list & 32,768 & 13,536 & 28.778 & 79.6 & 20.59\\
+1,024 & Sparse list & 32,768 & 9,184 & 32.690 & 72.5 & 20.55\\
+1,024 & Regular commitment & 32,768 & 6,304 & 40.758 & 102.8 & 30.14\\
+1,024 & Compact commitment & 32,768 & 6,304 & 34.346 & 74.6 & 21.06\\\bottomrule
+\end{tabular}
+\end{table}
+
+In Table~\ref{tab:formats}, for $m=8$ the compact layout removes three address bits and saves
+480 bytes relative to the regular commitment. For $m=1024$, the witness
+limbs determine the domain and both commitments cost the same number
+of bytes. The sparse list saves $68\cdot64=4352$ bytes at either width.
+The measured prover times do not scale with that saving.
+
+\subsection{Four fresh witnesses}
+Table~\ref{tab:four} separates two sources of savings at arity four.
+At degree four, omitting 85 structural zeros saves 5,440 bytes in the
+list at either width. At degree six, the compact code removes seven
+address bits from the small-witness domain. This reduces sumcheck and
+line traffic by 1,120 bytes, although both commitments still use
+seven ring elements for the main quotient. The large change in peak
+memory at degree six reflects the padded arrays. It does not follow
+from the ratio $205/700$ of logical positions.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Four fresh witnesses under the same measurement procedure as
+Table~\ref{tab:formats}. Each row reports one process.}
+\label{tab:four}
+\begin{tabular}{rrlrrrrr}
+\toprule
+$d$ & $m$ & Format & Slots & Bytes & Prove (ms) & Verify ($\mu$s) & Peak (MiB)\\\midrule
+4 & 8 & Dense list & 256 & 14,208 & 0.903 & 74.3 & 2.55\\
+4 & 8 & Sparse list & 256 & 8,768 & 0.854 & 64.6 & 2.48\\
+4 & 8 & Regular commitment & 131,072 & 6,496 & 37.768 & 127.6 & 78.52\\
+4 & 8 & Compact commitment & 4,096 & 5,696 & 4.379 & 69.3 & 4.86\\\midrule
+4 & 4,096 & Dense list & 131,072 & 15,648 & 140.175 & 97.8 & 97.98\\
+4 & 4,096 & Sparse list & 131,072 & 10,208 & 134.715 & 87.5 & 97.98\\
+4 & 4,096 & Regular commitment & 131,072 & 6,496 & 176.375 & 131.1 & 141.08\\
+4 & 4,096 & Compact commitment & 131,072 & 6,496 & 147.846 & 86.4 & 97.97\\\midrule
+6 & 8 & Dense list & 256 & 50,240 & 2.493 & 163.3 & 2.84\\
+6 & 8 & Sparse list & 256 & 18,560 & 2.373 & 94.9 & 2.55\\
+6 & 8 & Regular commitment & 2,097,152 & 7,968 & 600.600 & 170.8 & 2,262.11\\
+6 & 8 & Compact commitment & 16,384 & 6,848 & 17.758 & 84.2 & 12.12\\\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Byte accounting.}
+The reference wire format sends all $p+1$ line coefficients. It excludes
+fresh public commitments and the terminal opening. Let $C$ be the main
+quotient count, $C_B$ the explicit bootstrap count and $\ell$ the
+logarithm of the row count. A base-ring element occupies 64 bytes, an
+extension-ring element 128 and an extension scalar eight. The step takes
+\[
+ 64(\ell+C+C_B+2\kappa+1)
+ +128\big(2(k+3)+1+p+1\big)+32(p+\log_2 N)
+\]
+bytes. The two additional evaluations for a commitment are included
+in $C$. The independent benchmark counter agreed with serialization in
+all 200 measured steps across 40 configurations. The accompanying CSV
+includes both timings, peak memory, padded dimensions and lengths.
+
 \phantomsection
 \addcontentsline{toc}{section}{References}
-\begin{thebibliography}{2}
+\begin{thebibliography}{3}
 \small
 \bibitem{pgl}
 Balb\'as, D., Nitulescu, A., Plan\c{c}on, M.:
 ProtogaLattice: Lattice-based Algebraic Folding.
 Cryptology ePrint Archive, Paper
-\href{https://eprint.iacr.org/2026/1317}{2026/1317} (2026)
+\href{https://eprint.iacr.org/2026/1317}{2026/1317} (revision of 11 December 2026)
+
+\bibitem{pg}
+Eagen, L., Gabizon, A.:
+ProtoGalaxy: Efficient ProtoStar-style folding of multiple instances.
+Cryptology ePrint Archive, Paper
+\href{https://eprint.iacr.org/2023/1106}{2023/1106} (2023)
 
 \bibitem{accordion}
 Balb\'as, D., Nitulescu, A., Plan\c{c}on, M.:

@@ -1,0 +1,341 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=1in,includefoot,footskip=26pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,microtype,xcolor}
+\definecolor{ink}{HTML}{174F62}
+\usepackage[colorlinks,linkcolor=ink,urlcolor=ink]{hyperref}
+\hypersetup{pdftitle={Sparse Quotients and Deferred Openings in Lattice Folding (Short Version)}}
+\setlength{\parindent}{1.35em}
+\setlength{\emergencystretch}{1em}
+\setlength{\abovedisplayskip}{7pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{7pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.15}
+\raggedbottom
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+ {-15pt plus -3pt minus -2pt}{8pt}{\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+ {-13pt plus -2pt minus -2pt}{6pt}{\normalfont\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}%
+ {-8pt plus -2pt minus -1pt}{-.55em}{\normalfont\normalsize\bfseries}}
+\makeatother
+\newcommand{\Y}{\mathbf Y}
+\newcommand{\y}{\mathbf y}
+\newcommand{\I}{\mathcal I}
+\newcommand{\E}{\mathbb E}
+\newcommand{\mhat}{\widehat m}
+\begin{document}
+\begin{center}
+{\Large\bfseries Sparse Quotients and Deferred Openings in Lattice Folding\par}
+\vspace{5pt}
+{\small\scshape\color{ink}Short version}
+\end{center}
+\noindent
+In \href{https://eprint.iacr.org/2026/1317.pdf#page=17}{ProtogaLattice, Fig.~2},
+the prover sends the quotient polynomials before the verifier chooses
+a folding point. With four fresh witnesses and degree six, our division
+rule reduces the list from 700 coefficients to 205. At the illustrative
+parameters in Section~\ref{sec:cost}, the prover can replace this list with
+one commitment, one correction and two evaluations totaling 59 base-ring
+elements per fold.
+
+\section{Two ways to fix the correction}
+Let $k$ be the number of fresh witnesses and $d\ge 2$ the degree bound
+on the relation. Write $\Y=(Y_0,\ldots,Y_{k-1})$. The weighted constraint
+polynomial $H$ along the fold has the form
+\[
+ H(\Y)=Y_0 e'+P_Q(\Y),\qquad
+ P_Q(\Y)=\sum_{0\le r\le s<k}Y_r(1-Y_s)K_{rs}(\Y).
+\]
+Here $e'$ is the running residual after the row weights change.
+The prover must fix $P_Q$ before it learns $\y$. Otherwise it could
+choose a correction that cancels an invalid residual at that point.
+
+Section~\ref{sec:sparse} bounds the number of nonzero quotient coefficients
+and shows how to compute them from the witnesses. Section~\ref{sec:commit}
+shows how to commit to these coefficients and prove the value of $P_Q(\y)$
+without sending the list.
+
+\section{Maximum number of nonzero quotient coefficients}
+\label{sec:sparse}
+With the division rule below, the maximum number of nonzero coefficients
+across all $K_{rs}$ is
+\[
+ M_{\rm sparse}=\binom{k+d}{d}-k-1.
+\]
+Both parties know which positions can be nonzero from $k$ and $d$ alone.
+The prover can omit every position that is always zero. It sends the
+remaining coefficients in a fixed order, even when some happen to vanish.
+
+To see why, take a monomial of degree at least two. Remove the factors
+with the smallest and largest indices $r,s$, counting repetitions.
+Call the remaining product $M$. Use
+\[
+ cY_rY_sM=cY_rM-cM\,Y_r(1-Y_s).
+\]
+Add $-cM$ to $K_{rs}$ and repeat on $cY_rM$. Every variable in $M$ has
+index between $r$ and $s$. Thus the possible positions are
+\[
+ \I=\{(r,s,a):0\le r\le s<k,\ a\in\mathbb N_0^k,\ |a|\le d-2,\
+       \operatorname{supp}(a)\subseteq[r,s]\}.
+\]
+Putting the two factors back maps $(r,s,a)$ to $Y_rY_s\Y^a$.
+This pairs the positions in $\I$ with all monomials of degree two through
+$d$. Of the $\binom{k+d}{d}$ monomials of degree at most $d$, we exclude
+the constant and the $k$ linear terms. All remaining positions can be
+nonzero at once. Reducing $\sum_{(r,s,a)\in\I}Y_r(1-Y_s)\Y^a$ gives
+coefficient one at each position.
+
+\subsection{Computing the quotient coefficients from the witnesses}
+\label{sec:construct}
+To construct the quotients, the prover needs the coefficients of $H$,
+the full residual polynomial of the folded witness. One way to recover
+them is to evaluate the constraints at $\binom{k+d}{d}$ suitably chosen
+folding points and interpolate. For $k=4,d=6$, that would take 210
+evaluations of the entire constraint system per fold.
+
+We can compute the coefficients directly from the witness folding rule.
+For an accumulator $w_0$ and two fresh witnesses $w_1,w_2$, collecting
+the terms in $Y_0$ and $Y_1$ gives
+\[
+ \begin{aligned}
+ w(\Y)&=Y_0w_0+(Y_1-Y_0)w_1+(1-Y_1)w_2\\
+      &=w_2+(w_0-w_1)Y_0+(w_1-w_2)Y_1.
+ \end{aligned}
+\]
+
+\newpage
+\noindent
+Fix a position and let $x_j$ be its value in $w_j$. Folding gives
+$x(\Y)=x_2+(x_0-x_1)Y_0+(x_1-x_2)Y_1$.
+For $k$ fresh witnesses, the constant term is $x_k$ and each $Y_j$
+has coefficient $x_j-x_{j+1}$. Thus
+\[
+ x(\Y)=x_k+\sum_{j=0}^{k-1}(x_j-x_{j+1})Y_j.
+\]
+The prover substitutes these affine expressions into the constraints
+and expands the products. This gives the coefficients of $H$ directly.
+The division rule above then gives the quotients.
+
+For example, let the accumulator $w_0=(5,6,30)$ and the fresh witness
+$w_1=(2,4,8)$ both satisfy $AB=C$. Folding them as $Yw_0+(1-Y)w_1$ gives
+\[
+ A(Y)=5Y+2(1-Y)=2+3Y,\quad B(Y)=6Y+4(1-Y)=4+2Y,\quad
+ C(Y)=30Y+8(1-Y)=8+22Y.
+\]
+The full residual of the folded witness is
+\[
+ H(Y)=A(Y)B(Y)-C(Y)=(2+3Y)(4+2Y)-(8+22Y)=-6Y(1-Y).
+\]
+In general $H(Y)=Ye'+P_Q(Y)$. Here $H(Y)=P_Q(Y)$ only because the
+accumulator has zero residual, $e'=5\cdot6-30=0$. Comparing with
+$P_Q(Y)=Y(1-Y)K_{00}$ gives $K_{00}=-6$.
+
+\paragraph{Sharing work across rows.}
+In our SHA-256 implementation, we group rows with a common challenge
+product $C_g(\Y)$. We first sum the remaining terms $P_{ig}$ with row
+weights $\lambda_i$, then multiply by $C_g$ once per group. This gives
+$H=\sum_g C_g(\sum_i\lambda_i P_{ig})$. We also compute differences
+of neighboring cells first and skip products with a zero factor.
+
+\section{A single commitment to the quotient coefficients}
+\label{sec:commit}
+Write $A_i$ for the coefficient of $\Y^a$ in $K_{rs}$, where $i=(r,s,a)$.
+The verifier needs only the sum
+\[
+ P_Q(\y)=\sum_{i=(r,s,a)\in\I} A_i\,y_r(1-y_s)\y^a
+       =\sum_{i\in\I}\sum_{j=0}^{J-1}Q_{i,j}
+        \underbrace{3^j y_r(1-y_s)\y^a}_{W_{\y}[i,j]}.
+\]
+To use the existing Ajtai key $\widehat A$, we expand each centered scalar
+coefficient of $A_i$ in $J=\lceil\log_3 q\rceil$ balanced ternary digits.
+Collecting the digits at position $j$ gives $Q_{i,j}$, so
+$A_i=\sum_{j=0}^{J-1}3^j Q_{i,j}$.
+
+If the prover sends the coefficients from Section~\ref{sec:construct}, the verifier
+computes $P_Q(\y)$ directly. If the prover commits to $Q$, it must prove
+that its claimed correction agrees with the committed digits.
+
+\begin{enumerate}
+\setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}
+\item \textbf{Commit to the coefficients.} The prover sends $C_Q=\widehat A Q$.
+This fixes the digit table $Q$ before the prover learns the weights.
+
+\item \textbf{Choose the folding point.} The verifier samples $\y$.
+This determines every weight $W_{\y}[i,j]$.
+
+\item \textbf{Claim the correction.} The prover sends $t_Q$ and claims
+$t_Q=\sum_{i,j} Q_{i,j}W_{\y}[i,j]$. The verifier uses $y_0e'+t_Q$
+as the new residual and proceeds with the bootstrap.
+
+\item \textbf{Reduce the sum to one point.} Let $x$ encode $(i,j)$ in
+$p$ bits, with zero weight for unused addresses. A tilde denotes
+multilinear extension. Sumcheck reduces the claim to a single product.
+\[
+ \sum_{x\in\{0,1\}^p}\widetilde Q(x)\widetilde W_{\y}(x)
+ \stackrel{?}{=}t_Q
+ \qquad\longrightarrow\qquad
+ v\stackrel{?}{=}\widetilde Q(r_1)\widetilde W_{\y}(r_1).
+\]
+The running claim starts at $t_Q$. In each round the prover sums over
+all later bits to get a polynomial $g$ in the next variable. The verifier
+checks that $g(0)+g(1)$ equals the current claim, samples a challenge
+$\rho$ and sets the next claim to $g(\rho)$. The challenges form $r_1$.
+The last claim is $v$.
+
+\item \textbf{Defer the opening check.} The prover supplies $\widetilde Q(r_1)$.
+The verifier computes $\widetilde W_{\y}(r_1)$ and checks that their product
+equals $v$. It still needs to check $\widetilde Q(r_1)$ against $C_Q$.
+It folds this opening claim into the side accumulator for the final check.
+\end{enumerate}
+
+\newpage
+\subsection{Reducing the ring equality to one field equality}
+The range proof works over the field $\E=\mathbb F_{q^u}$.
+The correction lies in $R_q=\mathbb F_q[X]/(X^N+1)$, where $N$ is a power
+of two. The ring equality in step~3 gives $N$ scalar equalities, one per
+coefficient. Once $t_Q$ and all commitments are fixed, the verifier
+samples $\theta$ uniformly from $\E^N$. It combines the $N$ equalities
+into one field equality by applying $L_\theta$ to both sides,
+\[
+ L_\theta\!\left(\sum_{c=0}^{N-1}a_cX^c\right)=\sum_{c=0}^{N-1}\theta_c a_c.
+\]
+Write $Q_{i,j}=\sum_c z(c,i,j)X^c$.
+The scalar digit $z(c,i,j)$ now has public weight
+$H_\theta(c,i,j)=L_\theta(X^c W_{\y}[i,j])$.
+With $\mhat=2^p$ padded ring slots, $x=(c,i,j)$ uses $s=p+\log_2 N$
+bits. Unused slots have weight zero. Step~4 now starts with a field sum
+\[
+ \sum_{x\in\{0,1\}^s}\widetilde z(x)\widetilde H_\theta(x)
+ \stackrel{?}{=}L_\theta(t_Q).
+\]
+
+\subsection{Batching the correction with the range proof}
+\label{sec:batch}
+Let $R(x)$ combine the existing range tests with random weights.
+Each test sums to zero. The verifier samples a point $\tau\in\E^s$ for
+the range proof and fresh random weights $\nu,\mu\in\E$ for the ternary
+test on $z$ and the correction. The parties run one sumcheck on
+\[
+ \sum_{x\in\{0,1\}^s}\!\left[
+ R(x)+\nu\,\operatorname{eq}(\tau,x)
+   \bigl(\widetilde z(x)^3-\widetilde z(x)\bigr)
+ +\mu\,\widetilde z(x)\widetilde H_\theta(x)\right]
+ \stackrel{?}{=}\mu L_\theta(t_Q).
+\]
+Why does $\operatorname{eq}(\tau,x)$ appear in the ternary test?
+We need $z^3-z=0$ at every address. Without random weights, errors at
+different addresses could cancel. For the correction we want the sum
+itself. An extra $\operatorname{eq}$ factor would change that sum.
+Only the correction contributes to the target $\mu L_\theta(t_Q)$.
+
+\section{Evaluating the sumcheck efficiently}
+\subsection{What the verifier needs at the final point}
+Split the final point $(c^*,r_1)$ into coefficient and ring slot coordinates.
+The verifier checks the bracket in Section~\ref{sec:batch} against the last
+running claim. The correction contributes
+\[
+ \mu\,\widetilde z(c^*,r_1)\,\widetilde H_\theta(c^*,r_1).
+\]
+The verifier computes $\widetilde H_\theta(c^*,r_1)$ itself.
+The prover supplies $\widetilde Q(r_1)=\sum_c b_cX^c$, so the verifier
+can recover the other factor by interpolation,
+\[
+ \widetilde z(c^*,r_1)=\sum_{c=0}^{N-1}\chi_c(c^*)\,b_c,
+ \qquad \chi_c(c^*)=\operatorname{eq}(c^*,\operatorname{bits}(c)).
+\]
+This leaves one question. Does the claimed evaluation agree with $C_Q$?
+The side accumulator already carries a claim at an earlier point $r_0$.
+The prover also supplies $\widetilde Q(r_0)$ so the verifier can combine
+the quotient and witness claims at both points. A random point on the
+line through $r_0$ and $r_1$ gives one evaluation claim to carry into
+the next fold. The final opening checks the accumulated claim.
+
+\subsection{Evaluating the public weight succinctly}
+Encode a slot by sorting the indices $i_0\le\cdots\le i_{n-1}$ of
+$Y_rY_s\Y^a$, including repetitions. Set bits $i_t+t$ in a word of
+$k+d-1$ bits, counting from zero. For example, $Y_0Y_2^2Y_3$ sets
+bits $0,3,4,6$. Its weight before digit scaling is $y_0y_2^2(1-y_3)$.
+
+\newpage
+\noindent
+After $j$ ones, a one at bit $b$ represents index $i=b-j$. For each $j$,
+let $U_j$ sum the multilinear weights of valid prefixes with $j$ ones
+times the product of their $y_i$ factors. In $V_j$ replace the last
+factor by $1-y_i$. Start with $U_0=1$ and all other states zero. At
+coordinate $x_b$ first set $U'_j=(1-x_b)U_j$ and $V'_j=(1-x_b)V_j$.
+For $j<d$ and $0\le i=b-j<k$, also add the one-bit contributions
+\[
+ U'_{j+1}\gets U'_{j+1}+x_bU_jy_i,\qquad
+ V'_{j+1}\gets V'_{j+1}+x_bU_j(1-y_i).
+\]
+Both use $U_j$ because the new index becomes the last one. Set
+$S=\sum_{j=2}^d V_j$ after the last bit. With $\chi_j$ the multilinear
+basis weight of index $j$, digit coordinates $\lambda$ and padding
+coordinates $\pi$, the verifier obtains
+\[
+ \widetilde H_\theta(c^*,r_1)=
+ L_\theta\!\left(\left[\sum_{c=0}^{N-1}\chi_c(c^*)X^c\right]S\right)
+ \left(\sum_{j=0}^{J-1}3^j\chi_j(\lambda)\right)\prod_b(1-\pi_b).
+\]
+The recurrence uses $O(d(k+d))$ extension-ring operations and $O(d)$
+working ring elements. The remaining factors take $O(N+J+p)$ field
+operations and one ring multiplication.
+
+\subsection{Extra work in the range proof}
+The prover reuses the standard range-proof sumcheck. It builds $H_\theta$
+once, using $H_\theta(c,i,j+1)=3H_\theta(c,i,j)$. Folding the digit and
+weight tables then costs $O(N\mhat)$ extra field operations in total.
+If the digits fit the existing domain, there are no extra rounds.
+
+\section{When to send the list}
+\label{sec:cost}
+Fix the range domain and bootstrap format. A rank-$\kappa$ commitment costs $\kappa$
+base-ring elements, the correction costs one and the two evaluations
+cost $2u$. Choosing the shorter eligible format before seeing the witnesses
+gives a main quotient cost per fold of
+\[
+ \min\left\{\binom{k+d}{d}-k-1,\ \kappa+1+2u\right\}.
+\]
+\begin{center}
+\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Fresh witnesses & Degree & Dense & Sparse & Committed & Commitment saving vs.\ sparse\\
+\midrule
+3 & 5 & 120 & \textbf{52} & 59 & $-13.5\%$\\
+4 & 4 & 150 & 65 & \textbf{59} & $9.2\%$\\
+4 & 6 & 700 & 205 & \textbf{59} & $71.2\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent
+The table counts main quotient messages at $\kappa=54,u=2$.
+The dense count is $\binom{k+1}{2}\binom{k+d-2}{k}$.
+The first row uses the example in
+\href{https://eprint.iacr.org/2026/1317.pdf#page=21}{ProtogaLattice, Table~3}.
+The four-witness rows illustrate communication only. The published
+three-witness security parameters do not carry over unchanged.
+
+\paragraph{What padding changes.}
+For $d>2$, the compact code uses $2^{k+d-1+\lceil\log_2 J\rceil}$
+ring slots. At degree two we retain the original pair indices.
+The domain size is the larger of the two capacities required by the witness
+limbs and the quotient digits. If the digits increase $p$, count the extra
+sumcheck rounds and line coefficients before choosing a format.
+
+\paragraph{Measured effect.}
+In our rank-two Rust experiment with $k=4,d=6$ and witness width eight,
+the compact code reduced the regular grid from 2,097,152 to 16,384 slots.
+Median prover time fell from 600.6 to 17.8~ms. At $k=d=4$ and width
+4,096, the witness limbs set the domain and both commitments took
+6,496 proof bytes. These are first-fold measurements on two synthetic
+rows, with five timed runs per format on an Apple M4 Max. They exclude
+setup and the final opening.
+
+\medskip
+\noindent\small
+\textbf{Further details.}
+\href{https://eprint.iacr.org/2026/1317}{Balb\'as, Nitulescu and Plan\c{c}on, \emph{ProtogaLattice}, 11 December 2026 revision}.
+See the accompanying full paper for the one-cycle security analysis
+and the benchmark report for the measurement procedure.
+\end{document}

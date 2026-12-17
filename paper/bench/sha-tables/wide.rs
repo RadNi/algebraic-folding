@@ -17,41 +17,27 @@ fn at_point<F: WithSmallOrderMulGroup<3>>(
     assert_eq!(endpoints.len(), k + 1);
     let cols: Vec<_> = traces.iter().map(|tr| tr.poly_values()).collect();
     let challenges: Vec<_> = traces.iter().map(|tr| tr.challenges()).collect();
-    let mut tail = linear_combination(
-        FoldingProverTrace::zero_like(traces[k]),
-        &[traces[k]],
-        &[F::ONE],
-    );
-    let mut mixed = FoldingProverTrace::zero_like(traces[k]);
-    // U[r,s] has the coordinates 0 before r, 1 from r through s-1, and y thereafter.
-    let mut u = vec![vec![F::ZERO; k + 1]; k + 1];
-    for (row, &endpoint) in u.iter_mut().zip(endpoints) {
-        row[k] = endpoint;
-    }
-    for s in (0..k).rev() {
-        for (c, out) in tail.poly_values_mut().into_iter().enumerate() {
-            for (j, v) in out.iter_mut().enumerate() {
-                *v += y[s] * (cols[s][c][j] - cols[s + 1][c][j]);
-            }
-        }
-        let mut tc = tail.challenges();
-        for (j, v) in tc.iter_mut().enumerate() {
-            *v += y[s] * (challenges[s][j] - challenges[s + 1][j]);
-        }
-        tail.set_challenges(&tc);
-        u[s][s] = residual(ev, &tail, weights);
-        let tail_cols = tail.poly_values();
-        for r in 0..s {
+    // H(0 before r, y from r through s, 1 after s). Subtracting
+    // adjacent starts isolates terms with minimum r. Moving s forward
+    // replaces a trailing 1 by y_s, exposing the next largest factor.
+    let mut u = vec![vec![F::ZERO; k]; k + 1];
+    for s in 0..k {
+        let mut mixed = linear_combination(
+            FoldingProverTrace::zero_like(traces[k]),
+            &[traces[s + 1]],
+            &[F::ONE],
+        );
+        u[s + 1][s] = endpoints[s + 1];
+        for r in (0..=s).rev() {
             for (c, out) in mixed.poly_values_mut().into_iter().enumerate() {
                 for (j, v) in out.iter_mut().enumerate() {
-                    *v = tail_cols[c][j] + (cols[r][c][j] - cols[s][c][j]);
+                    *v += y[r] * (cols[r][c][j] - cols[r + 1][c][j]);
                 }
             }
-            let mc: Vec<_> = tc
-                .iter()
-                .enumerate()
-                .map(|(j, &v)| v + challenges[r][j] - challenges[s][j])
-                .collect();
+            let mut mc = mixed.challenges();
+            for (j, v) in mc.iter_mut().enumerate() {
+                *v += y[r] * (challenges[r][j] - challenges[r + 1][j]);
+            }
             mixed.set_challenges(&mc);
             u[r][s] = residual(ev, &mixed, weights);
         }
@@ -59,14 +45,15 @@ fn at_point<F: WithSmallOrderMulGroup<3>>(
     let inv_one_minus: Vec<_> = y.iter().map(|&v| (F::ONE - v).invert().unwrap()).collect();
     let mut values = Vec::with_capacity(k * (k + 1) / 2);
     for r in 0..k {
-        let mut current = (u[r][r] - u[r + 1][r + 1]) * y[r].invert().unwrap();
+        let mut current = endpoints[r] - endpoints[r + 1];
+        let inv = y[r].invert().unwrap();
         for s in r..k {
-            let next = u[r][s + 1] - u[r + 1][s + 1];
-            values.push((current - next) * inv_one_minus[s]);
+            let next = (u[r][s] - u[r + 1][s]) * inv;
+            values.push((next - current) * inv_one_minus[s]);
             current = next;
         }
     }
-    (values, u[0][0])
+    (values, u[0][k - 1])
 }
 fn point<F: WithSmallOrderMulGroup<3>>(k: usize) -> Vec<F> {
     let mut rng = rand_core::OsRng;

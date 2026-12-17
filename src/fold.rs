@@ -78,25 +78,39 @@ impl Protocol {
         let mut cm = vec![acc.cm.clone()];
         cm.extend(public.iter().map(|t| t.to_vec()));
 
-        // Commit before sampling y. The sumcheck below authenticates the correction.
-        let (coeff, q, cq) = if io.proving {
+        let mut coeff = if io.proving {
             let mut claims = vec![R::ZERO; self.k + 1];
             claims[0] = fa;
-            let coeff = self.layout.build(&self.rows, &acc.beta, &tables, &claims)?;
-            let q = self.layout.digits(&coeff);
-            let cq = self.commit(&q);
-            (coeff, q, cq)
+            self.layout.build(&self.rows, &acc.beta, &tables, &claims)?
         } else {
-            (vec![], vec![], [R::ZERO; RANK])
+            vec![]
         };
-        let cq = io.rings(&cq, RANK)?;
+        // Both formats fix the polynomial before y. In the explicit case
+        // the verifier computes the correction without a Q column or claim.
+        let deferred = if self.mode.committed() {
+            let q = if io.proving {
+                self.layout.digits(&coeff)
+            } else {
+                vec![]
+            };
+            let cq = io.rings(&self.commit(&q), RANK)?;
+            Some((q, cq))
+        } else {
+            coeff = io.rings(&coeff, self.layout.slots.len())?;
+            Self::check_support(&self.layout, &coeff)?;
+            None
+        };
         let y: V = (0..self.k).map(|_| io.short()).collect();
-        let correction = if io.proving {
-            self.layout.correction(&coeff, &y)
+        let correction = if deferred.is_some() {
+            let value = if io.proving {
+                self.layout.correction(&coeff, &y)
+            } else {
+                R::ZERO
+            };
+            io.ring(&value)?
         } else {
-            R::ZERO
+            self.layout.correction(&coeff, &y)
         };
-        let correction = io.ring(&correction)?;
         let error = add(&mul(&y[0], &fa), &correction);
         let middle_cm = combine(&y, &cm);
         let middle = if io.proving {
@@ -107,8 +121,10 @@ impl Protocol {
         opening.main = self.bootstrap(io, acc, &middle, &middle_cm, error)?;
         tables.insert(1, middle);
         cm.insert(1, middle_cm);
-        tables.push(q);
-        cm.push(cq);
+        if let Some((q, cq)) = deferred {
+            tables.push(q);
+            cm.push(cq);
+        }
         range::range(
             io,
             self,
@@ -122,6 +138,17 @@ impl Protocol {
         Ok(())
     }
 
+    fn check_support(layout: &Layout, coefficients: &[R]) -> Result<()> {
+        if layout
+            .slots
+            .iter()
+            .zip(coefficients)
+            .any(|(s, c)| !s.admissible() && !c.is_zero())
+        {
+            return Err(Error::Encoding);
+        }
+        Ok(())
+    }
     // The bootstrap uses two signed limbs and keeps its three quotients explicit.
     fn bootstrap(
         &self,
@@ -154,6 +181,7 @@ impl Protocol {
         let cb = io.rings(&cb, RANK)?;
         let eb = io.ring(&eb)?;
         let bq = io.rings(&bq, self.boot.slots.len())?;
+        Self::check_support(&self.boot, &bq)?;
         let at_base = self
             .boot
             .correction(&bq, &[R::constant(1), R::constant(BASE + 1)]);

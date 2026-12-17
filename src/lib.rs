@@ -1,4 +1,4 @@
-//! Research implementation of algebraic folding with committed quotients.
+//! Research implementation of algebraic folding with explicit or committed quotients.
 //! The small parameters and explicit final openings are for experiments only.
 #![forbid(unsafe_code)]
 mod fold;
@@ -69,8 +69,37 @@ pub struct Step {
     pub opening: Opening,
 }
 
+/// Public wire format. Choose once, before setup and before seeing any witness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Mode {
+    Dense = 0,
+    Sparse = 1,
+    RegularCommitted = 2,
+    SparseCommitted = 3,
+    /// Use the committed form only if the digit table fits the existing
+    /// domain and the quotient messages shrink. Experimental parameters only.
+    Hybrid = 4,
+}
+impl Mode {
+    fn committed(self) -> bool {
+        matches!(self, Self::RegularCommitted | Self::SparseCommitted)
+    }
+    fn sparse(self) -> bool {
+        matches!(self, Self::Sparse | Self::SparseCommitted)
+    }
+}
+/// Both bootstrap formats send coefficients before the bootstrap challenge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Bootstrap {
+    Dense,
+    Sparse,
+}
+
 /// Fixed relation and public commitment parameters.
 pub struct Protocol {
+    mode: Mode,
     k: usize,
     m: usize,
     size: usize,
@@ -84,6 +113,26 @@ impl Protocol {
     /// The arity is 2..=4. Witness width and row count must be powers of two.
     /// Use the same public seed and ordered rows on both sides.
     pub fn new(k: usize, m: usize, rows: Vec<Row>, seed: [u8; 32]) -> Result<Self> {
+        Self::with_mode(k, m, rows, seed, Mode::SparseCommitted)
+    }
+    /// Compare main-fold encodings at a common sparse bootstrap.
+    pub fn with_mode(
+        k: usize,
+        m: usize,
+        rows: Vec<Row>,
+        seed: [u8; 32],
+        mode: Mode,
+    ) -> Result<Self> {
+        Self::with_encodings(k, m, rows, seed, mode, Bootstrap::Sparse)
+    }
+    pub fn with_encodings(
+        k: usize,
+        m: usize,
+        rows: Vec<Row>,
+        seed: [u8; 32],
+        mode: Mode,
+        bootstrap: Bootstrap,
+    ) -> Result<Self> {
         let d = rows
             .iter()
             .flatten()
@@ -101,19 +150,31 @@ impl Protocol {
         {
             return Err(Error::Parameters);
         }
-        let layout = Layout::new(k, d);
+
         let limbs = limbs(G).len() + limbs(gamma(k)).len();
         let size = m
             .checked_mul(limbs)
             .and_then(usize::checked_next_power_of_two)
-            .ok_or(Error::Parameters)?
-            .max(layout.size);
+            .ok_or(Error::Parameters)?;
+        let (mode, layout) = if mode == Mode::Hybrid {
+            let explicit = Layout::new(k, d, Mode::Sparse);
+            let compact = Layout::new(k, d, Mode::SparseCommitted);
+            if compact.size <= size && explicit.slots.len() > Self::COMMITTED_ELEMENTS {
+                (Mode::SparseCommitted, compact)
+            } else {
+                (Mode::Sparse, explicit)
+            }
+        } else {
+            (mode, Layout::new(k, d, mode))
+        };
+        let size = size.max(layout.size);
         if size > 1 << 21 {
             return Err(Error::Parameters);
         }
         // Bind the complete ordered relation and key to the transcript.
         let mut hash = Shake256::default();
-        hash.update(b"algebraic-folding/parameters/v1");
+        hash.update(b"algebraic-folding/parameters/v2");
+        hash.update(&[mode as u8, bootstrap as u8]);
         hash.update(&seed);
         for n in [k, m, rows.len(), N, RANK, size] {
             hash.update(&(n as u64).to_le_bytes())
@@ -131,6 +192,7 @@ impl Protocol {
         let mut id = [0; 32];
         hash.finalize_xof().read(&mut id);
         Ok(Self {
+            mode,
             k,
             m,
             size,
@@ -138,7 +200,15 @@ impl Protocol {
             id,
             matrix: wire::matrix(&seed, size),
             layout,
-            boot: Layout::new(2, d),
+            boot: Layout::new(
+                2,
+                d,
+                if bootstrap == Bootstrap::Sparse {
+                    Mode::Sparse
+                } else {
+                    Mode::Dense
+                },
+            ),
         })
     }
     /// Start with the all-zero witness and an empty side claim.
@@ -181,7 +251,9 @@ impl Protocol {
         Ok(self.commit(w))
     }
     fn side_bound(&self, depth: u64) -> i64 {
-        depth as i64 * T * (G + gamma(self.k) + self.k as i64 + 2)
+        depth as i64
+            * T
+            * (G + gamma(self.k) + self.k as i64 + 1 + i64::from(self.mode.committed()))
     }
     fn validate(&self, acc: &Accumulator) -> Result<()> {
         if acc.id != self.id {
@@ -192,7 +264,7 @@ impl Protocol {
         }
         Ok(())
     }
-    /// Produce one committed fold and its deferred opening claims.
+    /// Produce one fold and its deferred range-proof claims.
     pub fn prove(&self, acc: &Accumulator, opening: &Opening, fresh: &[Vec<Ring>]) -> Result<Step> {
         self.validate(acc)?;
         if fresh.len() != self.k || opening.main.len() != self.m || opening.table.len() != self.size
@@ -214,12 +286,34 @@ impl Protocol {
             opening,
         })
     }
+    // Commitment, correction, and two evaluations over the quadratic extension.
+    const COMMITTED_ELEMENTS: usize = RANK + 1 + 2 * 2;
+    /// Resolved format. Hybrid and its chosen format share a transcript.
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+    /// Padded range-proof domain in ring elements.
+    pub fn domain_size(&self) -> usize {
+        self.size
+    }
+    /// Main quotient traffic including any two extension-ring evaluations.
+    pub fn quotient_elements(&self) -> usize {
+        if self.mode.committed() {
+            Self::COMMITTED_ELEMENTS
+        } else {
+            self.layout.slots.len()
+        }
+    }
+    pub fn bootstrap_elements(&self) -> usize {
+        self.boot.slots.len()
+    }
     /// Canonical byte length, excluding fresh input commitments and the terminal opening.
     pub fn proof_size(&self) -> usize {
         let p = log(self.size);
-        let fold = log(self.rows.len()) + RANK + 1;
+        let fold = log(self.rows.len()) + self.quotient_elements();
         let bootstrap = RANK + 1 + self.boot.slots.len();
-        let evaluations = 2 * (self.k + 4) + 1;
+        // The two Q evaluations are already counted in quotient_elements().
+        let evaluations = 2 * (self.k + 3) + 1;
         let line = p + 1;
         let sumcheck = (p + log(N)) * 4;
         (fold + bootstrap + RANK) * 4 * N + ((evaluations + line) * N + sumcheck) * 8

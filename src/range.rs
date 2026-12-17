@@ -18,7 +18,7 @@ fn bind(v: &mut Vec<E>, t: E) {
 fn sample(v: &[E], i: usize, x: E) -> E {
     at(v, 2 * i).lerp(at(v, 2 * i + 1), x)
 }
-// Columns in order D, w0, w*, fresh witnesses, and Q.
+// Columns in order D, w0, w*, fresh witnesses, and (only for a commitment) Q.
 // Random linear combination of all four rows in the proposal.
 struct Mix {
     ternary: Vec<E>,
@@ -182,21 +182,30 @@ pub fn range(
     }
     v.insert(0, digits);
     cm.insert(0, io.rings(&dig_cm, RANK)?);
-    let theta = io.random(N);
+    let committed = protocol.mode.committed();
+    let theta = if committed { io.random(N) } else { vec![] };
     let tau = io.random(s);
     let mix = Mix {
         ternary: io.random(cm.len()),
         pad: io.random(k + 2),
         rec: io.random(2).try_into().unwrap(),
-        mu: io.random(1)[0],
+        mu: if committed { io.random(1)[0] } else { ZERO },
     };
-    let mut claim = mix.mu * dot(&theta, &lift(corr));
+    let mut claim = if committed {
+        mix.mu * dot(&theta, &lift(corr))
+    } else {
+        ZERO
+    };
     let mut grid = if io.proving {
         let cols = v
             .iter()
             .map(|col| col.iter().flat_map(lift).collect())
             .collect();
-        let h = layout.projected(y, &theta);
+        let h = if committed {
+            layout.projected(y, &theta)
+        } else {
+            vec![]
+        };
         Some(Grid {
             cols,
             lo: eq(&tau[..low]),
@@ -248,7 +257,11 @@ pub fn range(
                 weights[2] = ONE - w
             }
         }
-        let h = layout.compact(y, &theta, coeff, r1);
+        let h = if committed {
+            layout.compact(y, &theta, coeff, r1)
+        } else {
+            ZERO
+        };
         if mix.test(
             &vals,
             equality(&tau, &point),

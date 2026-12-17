@@ -4,9 +4,32 @@ pub struct Slot {
     r: usize,
     s: usize,
     a: Vec<u32>,
-    offset: usize,
+    pub offset: usize,
+}
+impl Slot {
+    pub fn admissible(&self) -> bool {
+        self.a
+            .iter()
+            .enumerate()
+            .all(|(i, &n)| n == 0 || (self.r..=self.s).contains(&i))
+    }
+    // Insert the two endpoints. Occurrence t of variable i (zero-based
+    // position in the sorted multiset) sets bit i+t, even for repeated i.
+    fn word(&self) -> usize {
+        let mut word = 0;
+        let mut t = 0;
+        for (i, &n) in self.a.iter().enumerate() {
+            let count = n as usize + usize::from(i == self.r) + usize::from(i == self.s);
+            for _ in 0..count {
+                word |= 1 << (i + t);
+                t += 1;
+            }
+        }
+        word
+    }
 }
 pub struct Layout {
+    multiset: bool,
     pub slots: Vec<Slot>,
     pub size: usize,
     k: usize,
@@ -14,7 +37,10 @@ pub struct Layout {
     bits: usize,
 }
 impl Layout {
-    pub fn new(k: usize, d: usize) -> Self {
+    pub fn new(k: usize, d: usize, mode: Mode) -> Self {
+        let regular = 2 * log(k) + k * log(d - 1);
+        // At degree two all pairs are already admissible.
+        let word_bits = (mode == Mode::SparseCommitted && d > 2).then_some(k + d - 1);
         fn visit(a: &mut Vec<u32>, n: usize, left: usize, out: &mut Vec<Vec<u32>>) {
             if n == 0 {
                 out.push(a.clone());
@@ -26,29 +52,40 @@ impl Layout {
                 a.pop();
             }
         }
-        let mut exps = vec![];
-        visit(&mut vec![], k, d - 2, &mut exps);
         let bits = log(d - 1);
         let mut slots = vec![];
         for r in 0..k {
             for s in r..k {
-                for a in &exps {
+                let (start, width) = if mode.sparse() {
+                    (r, s - r + 1)
+                } else {
+                    (0, k)
+                };
+                let mut exps = vec![];
+                visit(&mut vec![0; start], width, d - 2, &mut exps);
+                for mut a in exps {
+                    a.resize(k, 0);
+                    let mut slot = Slot { r, s, a, offset: 0 };
                     let mut id = (r << log(k)) | s;
-                    for &v in a.iter().rev() {
+                    for &v in slot.a.iter().rev() {
                         id = (id << bits) | v as usize
                     }
-                    slots.push(Slot {
-                        r,
-                        s,
-                        a: a.clone(),
-                        offset: id << log(J),
-                    })
+                    if word_bits.is_some() {
+                        id = slot.word();
+                    }
+                    slot.offset = id << log(J);
+                    slots.push(slot);
                 }
             }
         }
         Self {
             slots,
-            size: 1 << (2 * log(k) + k * bits + log(J)),
+            multiset: word_bits.is_some(),
+            size: if mode.committed() {
+                1 << (word_bits.unwrap_or(regular) + log(J))
+            } else {
+                0
+            },
             k,
             limit: d - 2,
             bits,
@@ -113,11 +150,15 @@ impl Layout {
         if constant != claims[k] || (0..k).any(|i| linear[i] != sub(&claims[i], &claims[i + 1])) {
             return Err(Error::Witness);
         }
-        Ok(self
+        let coefficients = self
             .slots
             .iter()
             .map(|s| q.remove(&(s.r, s.s, s.a.clone())).unwrap_or_default())
-            .collect())
+            .collect();
+        if q.values().any(|x| !x.is_zero()) {
+            return Err(Error::Witness);
+        }
+        Ok(coefficients)
     }
     pub fn digits(&self, a: &[R]) -> V {
         let mut z = vec![R::ZERO; self.size];
@@ -181,15 +222,42 @@ impl Layout {
         }
         v
     }
-    // Low bits select a ternary digit. Then come exponents, s, r and zero padding.
-    // The verifier does not enumerate monomials or Boolean table entries.
+    // Weighted automaton for the sorted multiset code. A prefix with j
+    // ones can append variable i = bit - j. Only the final occurrence
+    // contributes 1-y_i instead of y_i, so track both possible products.
+    fn word_weight(&self, y: &[R], bits: &[E]) -> Ext {
+        let d = self.limit + 2;
+        let mut product = vec![EMPTY; d + 1];
+        let mut last = vec![EMPTY; d + 1];
+        product[0][0] = ONE;
+        for (bit, &x) in bits.iter().enumerate() {
+            for j in (0..=d.min(bit + 1)).rev() {
+                product[j] = times(&product[j], ONE - x);
+                last[j] = times(&last[j], ONE - x);
+                if j == 0 {
+                    continue;
+                }
+                let i = bit + 1 - j;
+                if i >= self.k {
+                    continue;
+                }
+                let prefix = times(&product[j - 1], x);
+                let included = conv(&prefix, &lift(&y[i]));
+                product[j] = plus(&product[j], &included);
+                last[j] = plus(&last[j], &plus(&prefix, &times(&included, ZERO - ONE)));
+            }
+        }
+        last[2..].iter().fold(EMPTY, |acc, w| plus(&acc, w))
+    }
+    // Low bits select a ternary digit, then a coefficient, then zero padding.
     pub fn compact(&self, y: &[R], theta: &[E], c: &[E], r: &[E]) -> E {
-        let k = self.k;
-        let l = self.bits;
         let (digit, r) = r.split_at(log(J));
-        let (a, r) = r.split_at(k * l);
-        let (s, r) = r.split_at(log(k));
-        let (r, pad) = r.split_at(log(k));
+        let (address, pad) = r.split_at(log(self.size) - log(J));
+        let weight = if self.multiset {
+            self.word_weight(y, address)
+        } else {
+            self.regular_weight(y, address)
+        };
         let mut scalar = ZERO;
         let mut pow = 1;
         for w in eq(digit).into_iter().take(J) {
@@ -199,6 +267,14 @@ impl Layout {
         for &x in pad {
             scalar = scalar * (ONE - x)
         }
+        let coeff: Ext = eq(c).try_into().unwrap();
+        dot(theta, &conv(&coeff, &weight)) * scalar
+    }
+    fn regular_weight(&self, y: &[R], address: &[E]) -> Ext {
+        let k = self.k;
+        let l = self.bits;
+        let (a, rest) = address.split_at(k * l);
+        let (s, r) = rest.split_at(log(k));
         let (er, es) = (eq(r), eq(s));
         let mut pre = EMPTY;
         let mut pair = EMPTY;
@@ -233,7 +309,6 @@ impl Layout {
             }
             carry = next
         }
-        let coeff: Ext = eq(c).try_into().unwrap();
-        dot(theta, &conv(&coeff, &conv(&pair, &carry[0]))) * scalar
+        conv(&pair, &carry[0])
     }
 }

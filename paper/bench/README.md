@@ -1,5 +1,42 @@
 # Quotient opening benchmarks
 
+## Rust fold formats
+
+[Raw trials](formats.csv) · [Driver and byte checks](compare.py) · [Rust workload](../../examples/compare.rs)
+
+Run `python3 paper/bench/compare.py > /tmp/formats.csv` from the repository root. The driver runs the release binary in a fresh process for each configuration. It checks the main coefficient count, bootstrap count, domain and byte length separately from the Rust serializer. On macOS it reads peak resident memory from `/usr/bin/time -l`. On Linux it uses GNU time if available. A missing memory measurement stays blank.
+
+The table uses the median of five repetitions after one warm-up per process. Each repetition starts from the zero state with the same deterministic ternary witnesses. The two rows are $(w_i-w_1)(w_2-w_3)w_0^{d-2}$ for $i=0,4$. The witnesses alternate which factor vanishes. Increasing the width adds witness entries while keeping the relation fixed. All modes use sparse explicit bootstrap quotients. The Rust rank is two, so committed main quotient messages cost seven base-ring elements. The illustrative rank-54 comparison in the paper has different costs.
+
+Prover time includes fresh commitment computation. Verifier time covers one public step with independently prepared inputs. Setup and final checks are outside these timers. Each trial checks the final openings. Proof bytes exclude public inputs and terminal openings. Peak RSS includes setup, warm-up and decisions. The domain counts padded ring slots. Hardware and software were Apple M4 Max, macOS 27.3, Rust 1.91.1, one worker.
+
+| k | d | Width | Format | Domain | Proof bytes | Prove ms | Verify µs | Peak MiB |
+|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 3 | 5 | 8 | dense | 256 | 12,416 | 0.769 | 63.2 | 2.55 |
+| 3 | 5 | 8 | sparse | 256 | 8,064 | 0.762 | 57.8 | 2.50 |
+| 3 | 5 | 8 | regular | 32,768 | 6,304 | 10.890 | 95.5 | 21.56 |
+| 3 | 5 | 8 | compact | 4,096 | 5,824 | 3.582 | 66.5 | 4.89 |
+| 4 | 4 | 8 | dense | 256 | 14,208 | 0.903 | 74.3 | 2.55 |
+| 4 | 4 | 8 | sparse | 256 | 8,768 | 0.854 | 64.6 | 2.48 |
+| 4 | 4 | 8 | regular | 131,072 | 6,496 | 37.768 | 127.6 | 78.52 |
+| 4 | 4 | 8 | compact | 4,096 | 5,696 | 4.379 | 69.3 | 4.86 |
+| 4 | 6 | 8 | dense | 256 | 50,240 | 2.493 | 163.3 | 2.84 |
+| 4 | 6 | 8 | sparse | 256 | 18,560 | 2.373 | 94.9 | 2.55 |
+| 4 | 6 | 8 | regular | 2,097,152 | 7,968 | 600.600 | 170.8 | 2262.11 |
+| 4 | 6 | 8 | compact | 16,384 | 6,848 | 17.758 | 84.2 | 12.12 |
+| 3 | 5 | 1,024 | dense | 32,768 | 13,536 | 28.778 | 79.6 | 20.59 |
+| 3 | 5 | 1,024 | sparse | 32,768 | 9,184 | 32.690 | 72.5 | 20.55 |
+| 3 | 5 | 1,024 | regular | 32,768 | 6,304 | 40.758 | 102.8 | 30.14 |
+| 3 | 5 | 1,024 | compact | 32,768 | 6,304 | 34.346 | 74.6 | 21.06 |
+| 4 | 4 | 4,096 | dense | 131,072 | 15,648 | 140.175 | 97.8 | 97.98 |
+| 4 | 4 | 4,096 | sparse | 131,072 | 10,208 | 134.715 | 87.5 | 97.98 |
+| 4 | 4 | 4,096 | regular | 131,072 | 6,496 | 176.375 | 131.1 | 141.08 |
+| 4 | 4 | 4,096 | compact | 131,072 | 6,496 | 147.846 | 86.4 | 97.97 |
+
+The two explicit paths share the same padded domain. Their byte difference is 64 times the number of eliminated positions. At width 1,024 for three witnesses and degree five, the witness limbs set the domain for both commitments, which therefore have equal proof lengths. At width eight, the compact grid saves three address bits and 480 proof bytes. The 200 measured steps matched the independent size formula. These are repeated microbenchmarks on a two-row relation. They do not measure an equal-security deployment or the SHA-256 workload below.
+
+## Earlier arithmetic and SHA-256 measurements
+
 December 15, 2026. Apple M4 Max, 64 GiB RAM, macOS 26.5.2. The Accordion measurements use the authors’ SHA-256 prover and verifier. The lattice measurements isolate the quotient arithmetic from the note. Only the first workload proves SHA-256. The two tables therefore answer different questions.
 
 The [SHA-256 quotient construction measurements](sha-tables/README.md) start from real witnesses and compare both table builders with Accordion on the same preimages.

@@ -3,7 +3,10 @@
 \usepackage{amsmath,amssymb,booktabs,microtype,xcolor}
 \definecolor{ink}{HTML}{174F62}
 \usepackage[colorlinks,linkcolor=ink,urlcolor=ink]{hyperref}
-\hypersetup{pdftitle={Sparse Quotients and Deferred Openings in Lattice Folding (Short Version)}}
+\newcommand{\authorname}{Amirhossein Khajehpour}
+\newcommand{\affiliation}{LayerZero Labs}
+\hypersetup{pdftitle={Sparse Quotients and Deferred Openings in Lattice Folding (Short Version)},
+  pdfauthor={\authorname},pdfsubject={\affiliation}}
 \setlength{\parindent}{1.35em}
 \setlength{\emergencystretch}{1em}
 \setlength{\abovedisplayskip}{7pt plus 2pt minus 2pt}
@@ -24,11 +27,13 @@
 \newcommand{\E}{\mathbb E}
 \newcommand{\mhat}{\widehat m}
 \begin{document}
-\begin{center}
+\begingroup\centering
 {\Large\bfseries Sparse Quotients and Deferred Openings in Lattice Folding\par}
-\vspace{5pt}
-{\small\scshape\color{ink}Short version}
-\end{center}
+\vspace{6pt}
+\authorname\par
+{\small\itshape\affiliation\par}
+{\small\scshape\color{ink}Short version\par}
+\endgroup\vspace{7pt}
 \noindent
 In \href{https://eprint.iacr.org/2026/1317.pdf#page=17}{ProtogaLattice, Fig.~2},
 the prover sends the quotient polynomials before the verifier chooses
